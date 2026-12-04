@@ -20,7 +20,7 @@ import {
   Utensils,
   X,
 } from 'lucide-react'
-import { Link, useNavigate, useOutletContext, useParams, useSearchParams } from 'react-router-dom'
+import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { categories, defaultCustomizationOptions } from '../data/restaurantData.js'
 import { useRestaurant } from '../context/RestaurantContext.jsx'
 import { calculateOrderTotals } from '../utils/pricing.js'
@@ -35,6 +35,7 @@ import {
   PageHeader,
   RestaurantLogo,
   StatusBadge,
+  useToast,
 } from '../components/common.jsx'
 
 function FoodCard({ dish, onSelect }) {
@@ -64,7 +65,7 @@ function FoodCard({ dish, onSelect }) {
 
 function DishModal({ dish, onClose }) {
   const { actions } = useRestaurant()
-  const { notify } = useOutletContext()
+  const notify = useToast()
   const [size, setSize] = useState('Regular')
   const [extras, setExtras] = useState([])
   const [quantity, setQuantity] = useState(1)
@@ -267,7 +268,7 @@ export function MenuPage() {
 
 export function CartPage() {
   const { cart, actions, backend } = useRestaurant()
-  const { notify } = useOutletContext()
+  const notify = useToast()
   const navigate = useNavigate()
   const [error, setError] = useState('')
   const [placing, setPlacing] = useState(false)
@@ -418,7 +419,7 @@ export function CustomerOrdersPage() {
 
 export function OrderTrackingPage() {
   const { orders, customer, backend, actions } = useRestaurant()
-  const { notify } = useOutletContext()
+  const notify = useToast()
   const [searchParams] = useSearchParams()
   const [chatOpen, setChatOpen] = useState(false)
   const [unreadMessages, setUnreadMessages] = useState(0)

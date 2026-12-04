@@ -1,15 +1,17 @@
 import { useEffect, useMemo, useState } from 'react'
 import { ArrowRight, MessageCircle, RefreshCw } from 'lucide-react'
 import { Link, useSearchParams } from 'react-router-dom'
-import { EmptyState, formatDate, PageHeader, StatusBadge } from '../components/common.jsx'
+import { EmptyState, formatDate, PageHeader, StatusBadge, useToast } from '../components/common.jsx'
 import OrderChat from '../components/OrderChat.jsx'
 import { useRestaurant } from '../context/RestaurantContext.jsx'
 import { supabase } from '../lib/supabase.js'
 
 export default function AdminMessagesPage() {
   const { orders, backend, actions } = useRestaurant()
+  const notify = useToast()
   const [searchParams, setSearchParams] = useSearchParams()
   const [unreadByOrder, setUnreadByOrder] = useState({})
+  const [refreshingOrders, setRefreshingOrders] = useState(false)
   const [selectedOrderId, setSelectedOrderId] = useState(searchParams.get('orderId') || '')
   const [error, setError] = useState('')
   const sortedOrders = useMemo(
@@ -33,6 +35,22 @@ export default function AdminMessagesPage() {
   function closeChat() {
     setSelectedOrderId('')
     setSearchParams({})
+  }
+
+  async function refreshOrders() {
+    if (refreshingOrders) return
+    setRefreshingOrders(true)
+    try {
+      await actions.refreshOrders()
+      notify('Orders refreshed successfully.', 'success')
+    } catch (refreshError) {
+      console.error('Could not refresh restaurant orders.', refreshError)
+      const message = refreshError.message || 'Could not refresh orders.'
+      setError(message)
+      notify(message, 'error')
+    } finally {
+      setRefreshingOrders(false)
+    }
   }
 
   useEffect(() => {
@@ -87,7 +105,7 @@ export default function AdminMessagesPage() {
         <section className="admin-card admin-message-inbox">
           <div className="admin-message-inbox-heading">
             <div><span className="eyebrow">ORDER CONVERSATIONS</span><h2>{sortedOrders.length} recent orders</h2><p>Open an order to read and reply to its private chat.</p></div>
-            <button type="button" className="button button-secondary" disabled={!backend.configured || !backend.online} onClick={() => actions.refreshOrders().catch((refreshError) => setError(refreshError.message))}><RefreshCw size={15} /> Refresh orders</button>
+            <button type="button" className="button button-secondary" disabled={!backend.configured || !backend.online || refreshingOrders} onClick={() => void refreshOrders()}><RefreshCw size={15} /> {refreshingOrders ? 'Refreshing…' : 'Refresh orders'}</button>
           </div>
           <div className="admin-message-order-list">
             {sortedOrders.map((order) => (

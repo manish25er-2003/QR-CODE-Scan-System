@@ -28,7 +28,7 @@ import {
   YAxis,
 } from 'recharts'
 import { useRestaurant } from '../context/RestaurantContext.jsx'
-import { FoodImage, formatCompactCurrency, formatCurrency, formatDate, Modal, RestaurantLogo, StatusBadge } from '../components/common.jsx'
+import { FoodImage, formatCompactCurrency, formatCurrency, formatDate, Modal, RestaurantLogo, StatusBadge, useToast } from '../components/common.jsx'
 import { historicalSalesOrders } from '../data/historicalSalesData.js'
 import {
   createDateRange,
@@ -228,6 +228,7 @@ function OrderDetail({ order }) {
 
 export default function AdminSalesHistoryPage() {
   const { orders, menu, restaurantProfile } = useRestaurant()
+  const notify = useToast()
   const [preset, setPreset] = useState('thisMonth')
   const [range, setRange] = useState(() => getPresetDateRange('thisMonth'))
   const [customStart, setCustomStart] = useState(() => getPresetDateRange('thisMonth').startKey)
@@ -360,7 +361,9 @@ export default function AdminSalesHistoryPage() {
   function applyCustomRange(event) {
     event.preventDefault()
     if (!customStart || !customEnd || customStart > customEnd) {
-      setRangeError('Choose a valid start and end date.')
+      const message = 'Choose a valid start and end date.'
+      setRangeError(message)
+      notify(message, 'warning')
       return
     }
     setRange(getPresetDateRange('custom', new Date(), customStart, customEnd))
@@ -401,17 +404,23 @@ export default function AdminSalesHistoryPage() {
   }
 
   function openCsvExport() {
-    downloadReportCsv({
-      restaurantName: restaurantProfile.name,
-      range,
-      summary,
-      dailyRows,
-      monthlyRows,
-      itemRows,
-      categoryRows,
-      yearlyRows,
-      orderRows: periodOrders,
-    })
+    try {
+      downloadReportCsv({
+        restaurantName: restaurantProfile.name,
+        range,
+        summary,
+        dailyRows,
+        monthlyRows,
+        itemRows,
+        categoryRows,
+        yearlyRows,
+        orderRows: periodOrders,
+      })
+      notify('Sales report downloaded successfully.', 'success')
+    } catch (error) {
+      console.error('Could not export the sales report.', error)
+      notify(error.message || 'Could not export the sales report.', 'error')
+    }
   }
 
   function openPrintDialog() {
@@ -458,7 +467,7 @@ export default function AdminSalesHistoryPage() {
           )}
           <button type="button" className="button button-secondary history-reset-button" onClick={resetFilters}>Reset filters</button>
         </div>
-        {rangeError && <p className="form-error" role="alert">{rangeError}</p>}
+        {rangeError && <p className="form-warning" role="status">{rangeError}</p>}
       </section>
 
       <section className="history-summary-grid" aria-label="Selected period sales summary">

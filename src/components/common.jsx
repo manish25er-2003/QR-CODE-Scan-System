@@ -1,5 +1,75 @@
-import { useEffect, useState } from 'react'
-import { Utensils, X } from 'lucide-react'
+import { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react'
+import { CheckCircle2, CircleAlert, Info, TriangleAlert, Utensils, X } from 'lucide-react'
+
+const ToastContext = createContext(null)
+const toastIcons = {
+  success: CheckCircle2,
+  error: CircleAlert,
+  warning: TriangleAlert,
+  info: Info,
+}
+
+function ToastItem({ toast, onDismiss }) {
+  const [closing, setClosing] = useState(false)
+  const Icon = toastIcons[toast.type]
+
+  useEffect(() => {
+    if (toast.type === 'error') return undefined
+    const duration = toast.type === 'success' ? 4200 : toast.type === 'warning' ? 6000 : 5200
+    const timer = window.setTimeout(() => setClosing(true), duration)
+    return () => window.clearTimeout(timer)
+  }, [toast.id, toast.type])
+
+  return (
+    <div
+      className={`app-toast app-toast-${toast.type}${closing ? ' is-closing' : ''}`}
+      role={toast.type === 'error' || toast.type === 'warning' ? 'alert' : 'status'}
+      aria-atomic="true"
+      onAnimationEnd={() => {
+        if (closing) onDismiss(toast.id)
+      }}
+    >
+      <Icon size={19} aria-hidden="true" />
+      <p>{toast.message}</p>
+      <button type="button" aria-label="Dismiss notification" onClick={() => setClosing(true)}>
+        <X size={17} />
+      </button>
+    </div>
+  )
+}
+
+export function ToastProvider({ children }) {
+  const [toasts, setToasts] = useState([])
+  const sequence = useRef(0)
+  const notify = useCallback((message, type = 'info') => {
+    const normalizedType = Object.hasOwn(toastIcons, type) ? type : 'info'
+    const normalizedMessage = String(message || '').trim()
+    if (!normalizedMessage) return
+    const toast = { id: ++sequence.current, message: normalizedMessage, type: normalizedType }
+    setToasts((current) => {
+      if (current.some((item) => item.message === toast.message && item.type === toast.type)) return current
+      return [...current.slice(-2), toast]
+    })
+  }, [])
+  const dismiss = useCallback((id) => {
+    setToasts((current) => current.filter((toast) => toast.id !== id))
+  }, [])
+
+  return (
+    <ToastContext.Provider value={notify}>
+      {children}
+      <div className="app-toast-stack" aria-label="Notifications">
+        {toasts.map((toast) => <ToastItem key={toast.id} toast={toast} onDismiss={dismiss} />)}
+      </div>
+    </ToastContext.Provider>
+  )
+}
+
+export function useToast() {
+  const notify = useContext(ToastContext)
+  if (!notify) throw new Error('useToast must be used within ToastProvider.')
+  return notify
+}
 
 export function formatCurrency(amount) {
   return new Intl.NumberFormat('en-IN', {
@@ -138,6 +208,7 @@ export function ConfirmDialog({
   title,
   description,
   confirmLabel = 'Confirm',
+  confirmDisabled = false,
   onConfirm,
   onClose,
   danger = false,
@@ -146,7 +217,7 @@ export function ConfirmDialog({
     <Modal title={title} description={description} onClose={onClose} className="confirm-modal">
       <div className="modal-actions">
         <button className="button button-secondary" type="button" onClick={onClose}>Cancel</button>
-        <button className={`button ${danger ? 'button-danger' : 'button-primary'}`} type="button" onClick={onConfirm}>{confirmLabel}</button>
+        <button className={`button ${danger ? 'button-danger' : 'button-primary'}`} type="button" disabled={confirmDisabled} onClick={onConfirm}>{confirmLabel}</button>
       </div>
     </Modal>
   )

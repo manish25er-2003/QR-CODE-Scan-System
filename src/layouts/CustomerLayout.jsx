@@ -1,56 +1,19 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom'
 import {
   ArrowRight,
-  CircleAlert,
   CircleUserRound,
   ClipboardList,
-  CheckCircle2,
   Home,
-  Info,
   Search,
   ShoppingBag,
   Table2,
-  TriangleAlert,
   Utensils,
   X,
 } from 'lucide-react'
 import { useRestaurant } from '../context/RestaurantContext.jsx'
-import { formatCurrency, Modal, RestaurantLogo } from '../components/common.jsx'
+import { formatCurrency, Modal, RestaurantLogo, useToast } from '../components/common.jsx'
 import { calculateOrderTotals } from '../utils/pricing.js'
-
-const toastIcons = {
-  success: CheckCircle2,
-  warning: TriangleAlert,
-  error: CircleAlert,
-  info: Info,
-}
-
-function CustomerToastItem({ toast, onDismiss }) {
-  const [closing, setClosing] = useState(false)
-  const Icon = toastIcons[toast.type]
-
-  useEffect(() => {
-    if (toast.type === 'error') return undefined
-    const timer = window.setTimeout(() => setClosing(true), toast.type === 'success' ? 3600 : 5200)
-    return () => window.clearTimeout(timer)
-  }, [toast.id, toast.type])
-
-  return (
-    <div
-      className={`customer-toast customer-toast-${toast.type}${closing ? ' is-closing' : ''}`}
-      role={toast.type === 'error' ? 'alert' : 'status'}
-      aria-atomic="true"
-      onAnimationEnd={() => {
-        if (closing) onDismiss(toast.id)
-      }}
-    >
-      <Icon size={19} aria-hidden="true" />
-      <p>{toast.message}</p>
-      <button type="button" aria-label="Dismiss notification" onClick={() => setClosing(true)}><X size={17} /></button>
-    </div>
-  )
-}
 
 function WelcomeGate({ tableId, invalidTable, restaurantName, onContinue }) {
   const [name, setName] = useState('')
@@ -120,23 +83,34 @@ function CustomerProfileSheet({
   const [mode, setMode] = useState(backend.customerAuthenticated ? 'account' : 'register')
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState('')
+  const [warning, setWarning] = useState(false)
 
   async function submit(event) {
     event.preventDefault()
     const trimmedName = name.trim()
     if (trimmedName.length < 2) {
-      setError('Please enter a name with at least two characters.')
+      setWarning(true)
+      const message = 'Please enter a name with at least two characters.'
+      setError(message)
+      notify(message, 'warning')
       return
     }
     if (backend.configured && (!email.trim() || !email.includes('@'))) {
-      setError('Enter a valid email address.')
+      setWarning(true)
+      const message = 'Enter a valid email address.'
+      setError(message)
+      notify(message, 'warning')
       return
     }
     if (backend.configured && !backend.customerAuthenticated && password.length < 8) {
-      setError('Choose a password with at least 8 characters.')
+      setWarning(true)
+      const message = 'Choose a password with at least 8 characters.'
+      setError(message)
+      notify(message, 'warning')
       return
     }
     setSaving(true)
+    setWarning(false)
     setError('')
     try {
       if (backend.configured) {
@@ -154,7 +128,10 @@ function CustomerProfileSheet({
       onClose()
     } catch (saveError) {
       console.error('Could not save the customer account.', saveError)
-      setError(saveError.message || 'Could not save your details. Please try again.')
+      const message = saveError.message || 'Could not save your details. Please try again.'
+      setWarning(false)
+      setError(message)
+      notify(message, 'error')
     } finally {
       setSaving(false)
     }
@@ -163,19 +140,26 @@ function CustomerProfileSheet({
   async function signIn(event) {
     event.preventDefault()
     setSaving(true)
+    setWarning(false)
     setError('')
     try {
       const profile = await actions.signInCustomer(email.trim(), password)
       if (!profile) {
         setMode('register')
-        setError('Finish your customer profile to continue.')
+        setWarning(true)
+        const message = 'Finish your customer profile to continue.'
+        setError(message)
+        notify(message, 'warning')
         return
       }
       notify('You’re signed in to your customer account.', 'success')
       onClose()
     } catch (signInError) {
       console.error('Could not sign in to the customer account.', signInError)
-      setError(signInError.message || 'Could not sign in. Check your email and password.')
+      const message = signInError.message || 'Could not sign in. Check your email and password.'
+      setWarning(false)
+      setError(message)
+      notify(message, 'error')
     } finally {
       setSaving(false)
     }
@@ -211,7 +195,7 @@ function CustomerProfileSheet({
           </label>}
           {mode === 'register' && !backend.customerAuthenticated && <p className="customer-account-note">Your current guest session, orders, and table are retained when this account is created. If email confirmation is enabled, verify your address before signing in elsewhere.</p>}
         </>}
-        {error && <p className="form-error">{error}</p>}
+        {error && <p className={warning ? 'form-warning' : 'form-error'} role={warning ? 'status' : 'alert'}>{error}</p>}
         <button className="button button-primary button-wide" type="submit" disabled={saving || (backend.configured && !backend.ready) || backend.customerActive === false}>{saving ? 'Saving…' : mode === 'sign-in' ? 'Sign in' : backend.customerAuthenticated ? 'Save profile' : backend.configured ? 'Create customer account' : 'Save guest details'} <ArrowRight size={16} /></button>
         {backend.customerAuthenticated && <button className="button button-secondary button-wide" type="button" disabled={saving} onClick={async () => {
           setSaving(true)
@@ -220,7 +204,10 @@ function CustomerProfileSheet({
             notify('You have signed out. You can continue as a guest.', 'info')
             onClose()
           } catch (signOutError) {
-            setError(signOutError.message || 'Could not sign out.')
+            const message = signOutError.message || 'Could not sign out.'
+            setWarning(false)
+            setError(message)
+            notify(message, 'error')
           } finally {
             setSaving(false)
           }
@@ -232,10 +219,9 @@ function CustomerProfileSheet({
 
 export default function CustomerLayout() {
   const { customer, customerProfile, backend, tables, cart, restaurantProfile, actions } = useRestaurant()
+  const notify = useToast()
   const location = useLocation()
   const navigate = useNavigate()
-  const [toasts, setToasts] = useState([])
-  const toastSequence = useRef(0)
   const [mobileSearchOpen, setMobileSearchOpen] = useState(false)
   const [searchValue, setSearchValue] = useState('')
   const [profileOpen, setProfileOpen] = useState(false)
@@ -248,15 +234,6 @@ export default function CustomerLayout() {
     cart.reduce((sum, item) => sum + item.unitPrice * item.quantity, 0),
   ).total
   const showCartSummary = cartCount > 0 && (location.pathname === '/' || location.pathname === '/menu')
-  const showCheckoutBar = cartCount > 0 && location.pathname === '/cart'
-
-  const notify = useCallback((message, type = 'info') => {
-    const id = ++toastSequence.current
-    setToasts((current) => [...current.slice(-2), { id, message, type }])
-  }, [])
-  const dismissToast = useCallback((id) => {
-    setToasts((current) => current.filter((toast) => toast.id !== id))
-  }, [])
 
   useEffect(() => {
     if (!requestedTable || !isValidTable || requestedTable === customer.tableId) return
@@ -305,7 +282,7 @@ export default function CustomerLayout() {
         )}
       </header>
       <main className="customer-main">
-        <Outlet context={{ notify }} />
+        <Outlet />
       </main>
       <footer className="customer-footer">
         <Link className="customer-brand" to="/">
@@ -328,11 +305,6 @@ export default function CustomerLayout() {
         <NavLink to="/cart" aria-label={`Cart, ${cartCount} items`}><ShoppingBag size={19} /><span>Cart</span>{cartCount > 0 && <b>{cartCount}</b>}</NavLink>
         <button type="button" onClick={() => setProfileOpen(true)} aria-label="Open profile"><CircleUserRound size={19} /><span>Profile</span></button>
       </nav>
-      {toasts.length > 0 && (
-        <div className={`customer-toast-stack${showCartSummary || showCheckoutBar ? ' has-floating-action' : ''}`} aria-label="Notifications">
-          {toasts.map((toast) => <CustomerToastItem key={toast.id} toast={toast} onDismiss={dismissToast} />)}
-        </div>
-      )}
       {profileOpen && customer.name && (
         <CustomerProfileSheet
           customer={customer}

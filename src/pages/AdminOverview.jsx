@@ -31,7 +31,7 @@ import {
   YAxis,
 } from 'recharts'
 import { useRestaurant } from '../context/RestaurantContext.jsx'
-import { ConfirmDialog, EmptyState, FoodImage, formatCompactCurrency, formatCurrency, formatDate, PageHeader, StatusBadge, Modal } from '../components/common.jsx'
+import { ConfirmDialog, EmptyState, FoodImage, formatCompactCurrency, formatCurrency, formatDate, PageHeader, StatusBadge, Modal, useToast } from '../components/common.jsx'
 
 const chartColors = ['#e58b45', '#7697b9', '#3d9875', '#e7b45b', '#a8b5c5']
 const flow = ['Received', 'Confirmed', 'Preparing', 'Ready', 'Served']
@@ -277,6 +277,7 @@ export function AdminDashboardPage() {
 
 function OrderCard({ order }) {
   const { actions, backend } = useRestaurant()
+  const notify = useToast()
   const statusIndex = flow.indexOf(order.status)
   const nextStatus = order.status === 'Cancelled' ? null : flow[statusIndex + 1]
   const [confirmCancel, setConfirmCancel] = useState(false)
@@ -302,12 +303,21 @@ function OrderCard({ order }) {
     setStatusError('')
     try {
       await actions.updateOrderStatus(order.id, status)
+      notify(`${order.id} updated to ${status.toLowerCase()}.`, 'success')
+      return true
     } catch (error) {
       console.error(`Could not update order ${order.id} to ${status}.`, error)
-      setStatusError(error.message || 'This order could not be updated.')
+      const message = error.message || 'This order could not be updated.'
+      setStatusError(message)
+      notify(message, 'error')
+      return false
     } finally {
       setUpdating(false)
     }
+  }
+
+  async function cancelOrder() {
+    if (await changeStatus('Cancelled')) setConfirmCancel(false)
   }
 
   return (
@@ -346,7 +356,7 @@ function OrderCard({ order }) {
           <div className="order-details-total"><span>Order total</span><strong>{formatCurrency(order.total)}</strong></div>
         </Modal>
       )}
-      {confirmCancel && <ConfirmDialog title="Cancel this order?" description={`${order.id} for ${order.customerName} will be marked as cancelled.`} confirmLabel="Cancel order" danger onClose={() => setConfirmCancel(false)} onConfirm={() => { void changeStatus('Cancelled'); setConfirmCancel(false) }} />}
+      {confirmCancel && <ConfirmDialog title="Cancel this order?" description={`${order.id} for ${order.customerName} will be marked as cancelled.`} confirmLabel={updating ? 'Cancelling…' : 'Cancel order'} confirmDisabled={updating} danger onClose={() => { if (!updating) setConfirmCancel(false) }} onConfirm={() => void cancelOrder()} />}
     </article>
   )
 }

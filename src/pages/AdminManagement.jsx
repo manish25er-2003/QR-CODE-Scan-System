@@ -61,6 +61,7 @@ import {
   PageHeader,
   RestaurantLogo,
   StatusBadge,
+  useToast,
 } from '../components/common.jsx'
 import {
   deduplicateOrders,
@@ -75,6 +76,7 @@ import {
 } from '../utils/salesAnalytics.js'
 
 function DishEditor({ dish, onClose, onSave }) {
+  const notify = useToast()
   const [form, setForm] = useState(() => dish
     ? {
         ...dish,
@@ -96,7 +98,14 @@ function DishEditor({ dish, onClose, onSave }) {
         customizations: defaultCustomizationOptions.map((option) => ({ ...option })),
       })
   const [error, setError] = useState('')
+  const [warning, setWarning] = useState(false)
   const [saving, setSaving] = useState(false)
+
+  function showWarning(message) {
+    setWarning(true)
+    setError(message)
+    notify(message, 'warning')
+  }
 
   function update(field, value) {
     setForm((current) => ({ ...current, [field]: value }))
@@ -115,43 +124,50 @@ function DishEditor({ dish, onClose, onSave }) {
     const file = event.target.files?.[0]
     if (!file) return
     if (!file.type.startsWith('image/')) {
-      setError('Choose an image file to upload.')
+      showWarning('Choose an image file to upload.')
       return
     }
     if (file.size > 2 * 1024 * 1024) {
-      setError('Please choose an image smaller than 2 MB.')
+      showWarning('Please choose an image smaller than 2 MB.')
       return
     }
     const reader = new FileReader()
     reader.onload = () => {
       if (typeof reader.result === 'string') {
         update('image', reader.result)
+        setWarning(false)
         setError('')
+        notify('Food photo loaded successfully.', 'success')
       }
     }
-    reader.onerror = () => setError('The selected image could not be read.')
+    reader.onerror = () => {
+      setWarning(false)
+      setError('The selected image could not be read.')
+      notify('The selected image could not be read.', 'error')
+    }
     reader.readAsDataURL(file)
   }
 
   async function submit(event) {
     event.preventDefault()
+    setWarning(false)
     if (!form.image) {
-      setError('Add an image URL or upload a food photo.')
+      showWarning('Add an image URL or upload a food photo.')
       return
     }
     const customizations = form.customizations
       .filter((option) => option.name.trim() || String(option.price) !== '')
     if (customizations.some((option) => !option.name.trim() || !Number.isFinite(Number(option.price)) || Number(option.price) < 0)) {
-      setError('Complete each add-on name and enter a price of ₹0 or more.')
+      showWarning('Complete each add-on name and enter a price of ₹0 or more.')
       return
     }
     const normalizedNames = customizations.map((option) => option.name.trim().toLocaleLowerCase())
     if (new Set(normalizedNames).size !== normalizedNames.length) {
-      setError('Each add-on must have a different name.')
+      showWarning('Each add-on must have a different name.')
       return
     }
     if (customizations.length > 12) {
-      setError('Add up to 12 optional add-ons for one dish.')
+      showWarning('Add up to 12 optional add-ons for one dish.')
       return
     }
 
@@ -170,7 +186,9 @@ function DishEditor({ dish, onClose, onSave }) {
       })
     } catch (saveError) {
       console.error('Could not save this menu item.', saveError)
-      setError(saveError.message || 'This dish could not be saved. Please try again.')
+      const message = saveError.message || 'This dish could not be saved. Please try again.'
+      setError(message)
+      notify(message, 'error')
     } finally {
       setSaving(false)
     }
@@ -208,7 +226,7 @@ function DishEditor({ dish, onClose, onSave }) {
             </div>
           ))}
         </section>
-        {error && <p className="form-error" role="alert">{error}</p>}
+        {error && <p className={warning ? 'form-warning' : 'form-error'} role={warning ? 'status' : 'alert'}>{error}</p>}
         <div className="modal-actions"><button className="button button-secondary" type="button" onClick={onClose} disabled={saving}>Cancel</button><button className="button button-primary" type="submit" disabled={saving}>{saving ? 'Saving…' : dish ? 'Save changes' : 'Add dish'} {!saving && <ArrowRight size={16} />}</button></div>
       </form>
     </Modal>
@@ -217,6 +235,7 @@ function DishEditor({ dish, onClose, onSave }) {
 
 export function AdminMenuPage() {
   const { menu, actions, backend } = useRestaurant()
+  const notify = useToast()
   const [editingDish, setEditingDish] = useState(undefined)
   const [deletingDish, setDeletingDish] = useState(null)
   const [search, setSearch] = useState('')
@@ -232,6 +251,7 @@ export function AdminMenuPage() {
 
   async function save(dish) {
     await actions.saveMenuItem(dish)
+    notify(editingDish ? 'Food item updated successfully.' : 'Food item added successfully.', 'success')
     setEditingDish(undefined)
   }
 
@@ -240,9 +260,12 @@ export function AdminMenuPage() {
     setSavingAvailability(dish.id)
     try {
       await actions.saveMenuItem({ ...dish, available: !dish.available })
+      notify(`${dish.name} is now ${dish.available ? 'unavailable' : 'available'}.`, 'success')
     } catch (error) {
       console.error(`Could not update availability for ${dish.name}.`, error)
-      setMenuError(error.message || `Could not update ${dish.name}.`)
+      const message = error.message || `Could not update ${dish.name}.`
+      setMenuError(message)
+      notify(message, 'error')
     } finally {
       setSavingAvailability('')
     }
@@ -254,11 +277,13 @@ export function AdminMenuPage() {
     setRemovingDish(true)
     try {
       await actions.deleteMenuItem(deletingDish.id)
+      notify(`${deletingDish.name} was removed from the menu.`, 'success')
       setDeletingDish(null)
     } catch (error) {
       console.error(`Could not remove ${deletingDish.name}.`, error)
-      setMenuError(error.message || `Could not remove ${deletingDish.name}.`)
-      setDeletingDish(null)
+      const message = error.message || `Could not remove ${deletingDish.name}.`
+      setMenuError(message)
+      notify(message, 'error')
     } finally {
       setRemovingDish(false)
     }
@@ -292,7 +317,7 @@ export function AdminMenuPage() {
         </table>
       </div>
       {editingDish !== undefined && <DishEditor dish={editingDish || undefined} onClose={() => setEditingDish(undefined)} onSave={save} />}
-      {deletingDish && <ConfirmDialog title="Remove this dish?" description={`${deletingDish.name} will be removed from the guest menu. Existing order records will remain unchanged.`} confirmLabel={removingDish ? 'Removing…' : 'Remove dish'} danger onClose={() => { if (!removingDish) setDeletingDish(null) }} onConfirm={() => void removeDish()} />}
+      {deletingDish && <ConfirmDialog title="Remove this dish?" description={`${deletingDish.name} will be removed from the guest menu. Existing order records will remain unchanged.`} confirmLabel={removingDish ? 'Removing…' : 'Remove dish'} confirmDisabled={removingDish} danger onClose={() => { if (!removingDish) setDeletingDish(null) }} onConfirm={() => void removeDish()} />}
     </div>
   )
 }
@@ -488,6 +513,7 @@ export function AdminCustomerDetailPage() {
   const { customerId: routeCustomerId } = useParams()
   const customerId = decodeURIComponent(routeCustomerId || '')
   const { orders, menu, backend, actions } = useRestaurant()
+  const notify = useToast()
   const [profile, setProfile] = useState(null)
   const [activity, setActivity] = useState([])
   const [auditLog, setAuditLog] = useState([])
@@ -617,11 +643,19 @@ export function AdminCustomerDetailPage() {
     try {
       const updated = await actions.setCustomerAccountStatus(profile.customer_id, pendingStatus)
       setProfile(updated)
-      setAuditLog(await fetchCustomerAuditLog(profile.customer_id))
       setPendingStatus(null)
+      notify(`Customer account ${pendingStatus ? 'activated' : 'deactivated'}.`, 'success')
+      try {
+        setAuditLog(await fetchCustomerAuditLog(profile.customer_id))
+      } catch (error) {
+        console.error(`Could not refresh the audit history for ${profile.customer_id}.`, error)
+        notify('Account status was updated, but its audit history could not be refreshed.', 'error')
+      }
     } catch (error) {
       console.error(`Could not update customer ${profile.customer_id} account status.`, error)
-      setActionError(error.message || 'Could not update this account.')
+      const message = error.message || 'Could not update this account.'
+      setActionError(message)
+      notify(message, 'error')
     } finally {
       setSavingStatus(false)
     }
@@ -635,11 +669,19 @@ export function AdminCustomerDetailPage() {
     try {
       const updated = await actions.updateCustomerContact(profile.customer_id, contactName, contactPhone)
       setProfile(updated)
-      setAuditLog(await fetchCustomerAuditLog(profile.customer_id))
       setEditingContact(false)
+      notify('Customer details saved successfully.', 'success')
+      try {
+        setAuditLog(await fetchCustomerAuditLog(profile.customer_id))
+      } catch (error) {
+        console.error(`Could not refresh the audit history for ${profile.customer_id}.`, error)
+        notify('Customer details were saved, but the audit history could not be refreshed.', 'error')
+      }
     } catch (error) {
       console.error(`Could not edit customer ${profile.customer_id} details.`, error)
-      setActionError(error.message || 'Could not save customer details.')
+      const message = error.message || 'Could not save customer details.'
+      setActionError(message)
+      notify(message, 'error')
     } finally {
       setSavingContact(false)
     }
@@ -729,6 +771,7 @@ export function AdminCustomerDetailPage() {
         title={`${pendingStatus ? 'Activate' : 'Deactivate'} this customer account?`}
         description={pendingStatus ? 'The customer will be able to access their account and place new orders again.' : 'This prevents the customer from accessing their order history, sending messages, and placing new orders. Existing order records will remain.'}
         confirmLabel={savingStatus ? 'Saving…' : pendingStatus ? 'Activate account' : 'Deactivate account'}
+        confirmDisabled={savingStatus}
         danger={!pendingStatus}
         onClose={() => { if (!savingStatus) setPendingStatus(null) }}
         onConfirm={() => void changeAccountStatus()}
@@ -747,21 +790,30 @@ export function AdminCustomerDetailPage() {
 
 export function AdminBillingPage() {
   const { orders, actions, backend } = useRestaurant()
+  const notify = useToast()
   const [paymentFilter, setPaymentFilter] = useState('All payments')
   const [search, setSearch] = useState('')
   const [paymentError, setPaymentError] = useState('')
+  const [savingPaymentId, setSavingPaymentId] = useState('')
   const invoices = orders.filter((order) =>
     (paymentFilter === 'All payments' || order.paymentStatus === paymentFilter) &&
     `${order.id} ${order.customerName} ${order.tableId}`.toLowerCase().includes(search.toLowerCase()),
   )
 
   async function markAsPaid(orderId) {
+    if (savingPaymentId) return
     setPaymentError('')
+    setSavingPaymentId(orderId)
     try {
       await actions.markOrderPaid(orderId)
+      notify('Payment recorded successfully.', 'success')
     } catch (error) {
       console.error(`Could not record payment for ${orderId}.`, error)
-      setPaymentError(error.message || 'Could not record this payment.')
+      const message = error.message || 'Could not record this payment.'
+      setPaymentError(message)
+      notify(message, 'error')
+    } finally {
+      setSavingPaymentId('')
     }
   }
 
@@ -773,7 +825,7 @@ export function AdminBillingPage() {
         <table className="admin-data-table billing-table">
           <thead><tr><th>Invoice</th><th>Guest</th><th>Table</th><th>Order details</th><th>Order date</th><th>Subtotal</th><th>Tax &amp; service</th><th>Total</th><th>Payment</th><th>Actions</th></tr></thead>
           <tbody>
-            {invoices.map((order) => <tr key={order.id}><td><strong className="mono-text">INV-{order.id.replace('ORD-', '')}</strong><small className="table-subtext">{order.id}</small></td><td>{order.customerName}</td><td>{order.tableId}</td><td><div className="billing-items-cell"><FoodImage src={order.items[0]?.image} alt="" /><span><strong>{order.items[0]?.name || 'No items'}</strong><small>{order.items.reduce((sum, item) => sum + item.quantity, 0)} items · {order.items.length} dishes</small></span></div></td><td>{formatDate(order.createdAt)}</td><td>{formatCurrency(order.subtotal)}</td><td>{formatCurrency(order.tax + order.serviceCharge)}</td><td><strong>{formatCurrency(order.total)}</strong></td><td><StatusBadge status={order.paymentStatus} /></td><td><div className="row-actions"><Link className="icon-button" to={`/bill/${order.id}`} target="_blank" rel="noreferrer" aria-label={`View invoice ${order.id}`}><Eye size={16} /></Link><button className="icon-button" type="button" onClick={() => window.open(`/bill/${order.id}?print=1`, '_blank', 'noopener,noreferrer')} aria-label={`Print invoice ${order.id}`}><FileText size={16} /></button>{order.paymentStatus !== 'Paid' && <button className="mark-paid-button" type="button" onClick={() => void markAsPaid(order.id)}><Check size={14} /> Paid</button>}</div></td></tr>)}
+            {invoices.map((order) => <tr key={order.id}><td><strong className="mono-text">INV-{order.id.replace('ORD-', '')}</strong><small className="table-subtext">{order.id}</small></td><td>{order.customerName}</td><td>{order.tableId}</td><td><div className="billing-items-cell"><FoodImage src={order.items[0]?.image} alt="" /><span><strong>{order.items[0]?.name || 'No items'}</strong><small>{order.items.reduce((sum, item) => sum + item.quantity, 0)} items · {order.items.length} dishes</small></span></div></td><td>{formatDate(order.createdAt)}</td><td>{formatCurrency(order.subtotal)}</td><td>{formatCurrency(order.tax + order.serviceCharge)}</td><td><strong>{formatCurrency(order.total)}</strong></td><td><StatusBadge status={order.paymentStatus} /></td><td><div className="row-actions"><Link className="icon-button" to={`/bill/${order.id}`} target="_blank" rel="noreferrer" aria-label={`View invoice ${order.id}`}><Eye size={16} /></Link><button className="icon-button" type="button" onClick={() => window.open(`/bill/${order.id}?print=1`, '_blank', 'noopener,noreferrer')} aria-label={`Print invoice ${order.id}`}><FileText size={16} /></button>{order.paymentStatus !== 'Paid' && <button className="mark-paid-button" type="button" disabled={Boolean(savingPaymentId)} onClick={() => void markAsPaid(order.id)}><Check size={14} /> {savingPaymentId === order.id ? 'Saving…' : 'Paid'}</button>}</div></td></tr>)}
             {!invoices.length && <tr><td colSpan="10"><EmptyState icon={FileText} title="No matching invoices" description="Try another payment filter or search." /></td></tr>}
           </tbody>
         </table>
@@ -1011,9 +1063,9 @@ export function AdminReportsCenterPage() {
 
 export function AdminSettingsPage() {
   const { actions, restaurantProfile, backend } = useRestaurant()
+  const notify = useToast()
   const [confirmReset, setConfirmReset] = useState(false)
   const [settings, setSettings] = useState(restaurantProfile)
-  const [saved, setSaved] = useState(false)
   const [saving, setSaving] = useState(false)
   const [saveError, setSaveError] = useState('')
   const canManageSettings = !backend.configured || backend.staffRole === 'admin'
@@ -1025,15 +1077,15 @@ export function AdminSettingsPage() {
   async function saveSettings(event) {
     event.preventDefault()
     setSaving(true)
-    setSaved(false)
     setSaveError('')
     try {
       await actions.saveRestaurantProfile(settings)
-      setSaved(true)
-      window.setTimeout(() => setSaved(false), 2500)
+      notify(backend.configured ? 'Restaurant details saved successfully.' : 'Restaurant details saved in this browser.', 'success')
     } catch (error) {
       console.error('Could not save restaurant details.', error)
-      setSaveError(error.message || 'Restaurant details could not be saved.')
+      const message = error.message || 'Restaurant details could not be saved.'
+      setSaveError(message)
+      notify(message, 'error')
     } finally {
       setSaving(false)
     }
@@ -1064,7 +1116,6 @@ export function AdminSettingsPage() {
             </div>
             {saveError && <p className="form-error" role="alert">{saveError}</p>}
             <div className="settings-save-row">
-              <span role="status">{saved && <><Check size={15} /> {backend.configured ? 'Saved to the restaurant account' : 'Saved in this browser'}</>}</span>
               <button className="button button-primary" type="submit" disabled={saving || !canManageSettings}>{saving ? 'Saving…' : 'Save restaurant details'} {!saving && <ArrowRight size={15} />}</button>
             </div>
           </form>
@@ -1072,16 +1123,18 @@ export function AdminSettingsPage() {
           <div className="settings-info"><span className="live-dot" /><p><strong>{backend.configured ? 'Shared restaurant service' : 'Local demo mode'}</strong><br />{backend.configured ? 'Restaurant profile and menu changes are saved in Supabase for authorized staff.' : 'Menu, profile, and demo orders are stored in this browser only.'}</p></div>
         </div>
       </div>
-      {confirmReset && <ConfirmDialog title="Restore the original sample?" description="This clears the current menu changes, cart and demo orders in this browser." confirmLabel="Restore sample data" danger onClose={() => setConfirmReset(false)} onConfirm={() => { actions.resetDemoData(); setConfirmReset(false) }} />}
+      {confirmReset && <ConfirmDialog title="Restore the original sample?" description="This clears the current menu changes, cart and demo orders in this browser." confirmLabel="Restore sample data" danger onClose={() => setConfirmReset(false)} onConfirm={() => { actions.resetDemoData(); setConfirmReset(false); notify('Sample data restored in this browser.', 'success') }} />}
     </div>
   )
 }
 
 export function AdminLoginPage() {
   const { actions, isAdminAuthenticated, restaurantProfile, backend } = useRestaurant()
+  const notify = useToast()
   const [email, setEmail] = useState(backend.configured ? '' : 'admin@tableandthyme.example')
   const [password, setPassword] = useState(backend.configured ? '' : 'restaurant-demo')
   const [error, setError] = useState('')
+  const [warning, setWarning] = useState(false)
   const [submitting, setSubmitting] = useState(false)
 
   if (isAdminAuthenticated) return <Navigate to="/admin/dashboard" replace />
@@ -1089,16 +1142,24 @@ export function AdminLoginPage() {
   async function submit(event) {
     event.preventDefault()
     if (!email.trim() || !password.trim()) {
-      setError('Enter an email and password to continue.')
+      setWarning(true)
+      const message = 'Enter an email and password to continue.'
+      setError(message)
+      notify(message, 'warning')
       return
     }
     setSubmitting(true)
+    setWarning(false)
     setError('')
     try {
       await actions.signInStaff(email.trim(), password)
+      notify('Staff sign-in successful.', 'success')
     } catch (signInError) {
       console.error('Staff sign-in failed.', signInError)
-      setError(signInError.message || 'Staff sign-in failed. Check your credentials and try again.')
+      const message = signInError.message || 'Staff sign-in failed. Check your credentials and try again.'
+      setWarning(false)
+      setError(message)
+      notify(message, 'error')
     } finally {
       setSubmitting(false)
     }
@@ -1111,7 +1172,7 @@ export function AdminLoginPage() {
         <div className="login-aside-content"><span className="hero-kicker"><span /> RESTAURANT WORKSPACE</span><h1>Good service<br /><em>starts here.</em></h1><p>One calm place to keep the dining room, kitchen, and guests in sync.</p><div className="login-aside-metric"><span className="login-metric-icon"><Utensils size={18} /></span><span><strong>Thoughtful hospitality</strong><small>Every detail, looked after.</small></span></div></div>
         <span className="login-aside-foot">TABLE &amp; THYME · DEMO CONSOLE</span>
       </div>
-      <div className="login-form-side"><form className="login-form" onSubmit={submit}><span className="eyebrow">STAFF ACCESS</span><h2>Welcome back</h2><p>Sign in to open your restaurant console.</p><label className="field-label" htmlFor="admin-email">Email address<input id="admin-email" type="email" autoComplete="username" value={email} onChange={(event) => setEmail(event.target.value)} /></label><label className="field-label" htmlFor="admin-password">Password<input id="admin-password" type="password" autoComplete="current-password" value={password} onChange={(event) => setPassword(event.target.value)} /></label>{error && <p className="form-error" role="alert">{error}</p>}<button className="button button-primary button-wide" type="submit" disabled={submitting}>{submitting ? 'Signing in…' : 'Sign in to dashboard'} <ArrowRight size={17} /></button><div className="login-demo-note"><span className="live-dot" /><span><strong>{backend.configured ? 'Secure staff access' : 'Demo access'}</strong><br />{backend.configured ? 'Use a staff account created in Supabase.' : 'Any non-empty email and password will work in this local demo.'}</span></div><Link to="/" className="back-to-menu"><ArrowRight size={14} /> Return to guest menu</Link></form></div>
+      <div className="login-form-side"><form className="login-form" onSubmit={submit}><span className="eyebrow">STAFF ACCESS</span><h2>Welcome back</h2><p>Sign in to open your restaurant console.</p><label className="field-label" htmlFor="admin-email">Email address<input id="admin-email" type="email" autoComplete="username" value={email} onChange={(event) => setEmail(event.target.value)} /></label><label className="field-label" htmlFor="admin-password">Password<input id="admin-password" type="password" autoComplete="current-password" value={password} onChange={(event) => setPassword(event.target.value)} /></label>{error && <p className={warning ? 'form-warning' : 'form-error'} role={warning ? 'status' : 'alert'}>{error}</p>}<button className="button button-primary button-wide" type="submit" disabled={submitting}>{submitting ? 'Signing in…' : 'Sign in to dashboard'} <ArrowRight size={17} /></button><div className="login-demo-note"><span className="live-dot" /><span><strong>{backend.configured ? 'Secure staff access' : 'Demo access'}</strong><br />{backend.configured ? 'Use a staff account created in Supabase.' : 'Any non-empty email and password will work in this local demo.'}</span></div><Link to="/" className="back-to-menu"><ArrowRight size={14} /> Return to guest menu</Link></form></div>
     </div>
   )
 }

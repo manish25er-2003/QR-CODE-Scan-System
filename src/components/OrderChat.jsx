@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { AlertCircle, Check, Clock3, MessageCircle, RefreshCw, Send, WifiOff } from 'lucide-react'
 import { useRestaurant } from '../context/RestaurantContext.jsx'
 import { fetchOrderMessages, supabase } from '../lib/supabase.js'
-import { formatDate, Modal } from './common.jsx'
+import { formatDate, Modal, useToast } from './common.jsx'
 
 function messageWithDelivery(message, delivery = 'sent') {
   return { ...message, delivery }
@@ -10,6 +10,7 @@ function messageWithDelivery(message, delivery = 'sent') {
 
 export default function OrderChat({ order, onClose }) {
   const { backend, actions } = useRestaurant()
+  const notify = useToast()
   const [messages, setMessages] = useState([])
   const [draft, setDraft] = useState('')
   const [loading, setLoading] = useState(true)
@@ -98,6 +99,7 @@ export default function OrderChat({ order, onClose }) {
         message.id === localId ? messageWithDelivery(saved) : message,
       ))
       setError('')
+      notify('Message sent successfully.', 'success')
     } catch (sendError) {
       console.error('Could not send the order message.', sendError)
       setMessages((current) => current.map((message) =>
@@ -105,7 +107,9 @@ export default function OrderChat({ order, onClose }) {
           ? { ...message, delivery: 'failed', deliveryError: sendError.message }
           : message,
       ))
-      setError(sendError.message || 'Message failed to send. Please retry.')
+      const message = sendError.message || 'Message failed to send. Please retry.'
+      setError(message)
+      notify(message, 'error')
     }
   }
 

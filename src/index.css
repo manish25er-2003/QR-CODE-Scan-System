@@ -30,8 +30,17 @@
   --color-brand-green: #6f9b36;
   --color-brand-brown: #70451f;
   --color-success: #16a36a;
-  --color-warning: #e8a23a;
+  --color-success-bg: #eaf8f0;
+  --color-success-border: #bce8cc;
+  --color-warning: #d99025;
+  --color-warning-bg: #fff5e5;
+  --color-warning-border: #f3d49c;
   --color-danger: #dc5555;
+  --color-danger-bg: #fff0ef;
+  --color-danger-border: #f5c3c0;
+  --color-info: #3977c5;
+  --color-info-bg: #edf5ff;
+  --color-info-border: #c8ddf9;
   --gradient-brand-card: linear-gradient(180deg, #fff 0%, #fff 100%);
   --gradient-brand-header: linear-gradient(100deg, rgba(255, 249, 240, 0.98) 0%, rgba(255, 255, 255, 0.97) 100%);
   --shadow-card: 0 4px 16px rgba(27, 38, 57, 0.055);
