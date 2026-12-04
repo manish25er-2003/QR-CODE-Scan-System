@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">Table &amp; Thyme</string>
+    <string name="title_activity_main">Table &amp; Thyme</string>
+    <string name="package_name">com.tableandthyme.restaurant</string>
+    <string name="custom_url_scheme">com.tableandthyme.restaurant</string>
+</resources>

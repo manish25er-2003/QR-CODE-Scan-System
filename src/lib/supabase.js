@@ -1,0 +1,332 @@
+import { createClient } from '@supabase/supabase-js'
+import { defaultCustomizationOptions, initialMenu, initialRestaurantProfile } from '../data/restaurantData.js'
+
+const supabaseUrl = import.meta.env.VITE_SUPABASE_URL?.trim()
+const supabaseAnonKey = import.meta.env.VITE_SUPABASE_ANON_KEY?.trim()
+
+export const supabaseConfigurationError = Boolean(supabaseUrl) !== Boolean(supabaseAnonKey)
+  ? 'Set both VITE_SUPABASE_URL and VITE_SUPABASE_ANON_KEY to enable shared orders.'
+  : ''
+export const supabaseConfigured = Boolean(supabaseUrl && supabaseAnonKey)
+export const supabase = supabaseConfigured
+  ? createClient(supabaseUrl, supabaseAnonKey, {
+      auth: {
+        autoRefreshToken: true,
+        persistSession: true,
+        detectSessionInUrl: true,
+      },
+    })
+  : null
+
+function throwIfError(error) {
+  if (error) throw new Error(error.message || 'The restaurant service could not complete that request.')
+}
+
+export function mapRemoteOrder(row) {
+  return {
+    id: row.id,
+    tableId: row.table_id ?? row.tableId,
+    customerName: row.customer_name ?? row.customerName,
+    customerId: row.customer_id ?? row.customerId,
+    items: row.order_items?.map((item) => ({
+      id: item.id,
+      dishId: item.menu_item_id,
+      name: item.name,
+      category: item.category,
+      image: item.image,
+      unitPrice: Number(item.unit_price),
+      quantity: item.quantity,
+      options: item.options || {},
+    })) ?? row.items ?? [],
+    subtotal: Number(row.subtotal),
+    tax: Number(row.tax),
+    serviceCharge: Number(row.service_charge ?? row.serviceCharge),
+    discount: Number(row.discount || 0),
+    total: Number(row.total),
+    status: row.status,
+    paymentStatus: row.payment_status ?? row.paymentStatus,
+    createdAt: row.created_at ?? row.createdAt,
+    statusHistory: row.order_status_history
+      ?.map((item) => ({
+        status: item.status,
+        at: item.created_at,
+        staffId: item.changed_by,
+      }))
+      .sort((a, b) => new Date(a.at) - new Date(b.at)) ?? row.statusHistory ?? [],
+  }
+}
+
+export function mapRemoteMenuItem(row) {
+  const fallback = initialMenu.find((item) => item.id === row.id)
+  return {
+    ...fallback,
+    id: row.id,
+    name: row.name,
+    category: row.category,
+    description: row.description ?? fallback?.description ?? '',
+    ingredients: row.ingredients ?? fallback?.ingredients ?? '',
+    price: Number(row.base_price),
+    image: row.image,
+    available: row.available,
+    vegetarian: row.vegetarian ?? fallback?.vegetarian ?? true,
+    bestseller: row.bestseller ?? fallback?.bestseller ?? false,
+    rating: Number(row.rating ?? fallback?.rating ?? 0),
+    prepTimeMinutes: row.prep_time_minutes == null
+      ? fallback?.prepTimeMinutes ?? null
+      : Number(row.prep_time_minutes),
+    customizations: Array.isArray(row.customization_options)
+      ? row.customization_options
+      : fallback?.customizations || defaultCustomizationOptions,
+  }
+}
+
+export async function fetchRestaurantMenu() {
+  const { data, error } = await supabase
+    .from('restaurant_menu_items')
+    .select('*')
+    .order('name', { ascending: true })
+  throwIfError(error)
+  return (data || []).map(mapRemoteMenuItem)
+}
+
+export async function saveRemoteMenuItem(dish) {
+  const { data, error } = await supabase
+    .from('restaurant_menu_items')
+    .upsert({
+      id: dish.id,
+      name: dish.name.trim(),
+      category: dish.category,
+      description: dish.description.trim(),
+      ingredients: dish.ingredients.trim(),
+      base_price: Number(dish.price),
+      image: dish.image,
+      available: Boolean(dish.available),
+      vegetarian: Boolean(dish.vegetarian),
+      bestseller: Boolean(dish.bestseller),
+      rating: Number(dish.rating),
+      prep_time_minutes: dish.prepTimeMinutes == null || dish.prepTimeMinutes === ''
+        ? null
+        : Number(dish.prepTimeMinutes),
+      customization_options: dish.customizations,
+    }, { onConflict: 'id' })
+    .select('*')
+    .single()
+  throwIfError(error)
+  return mapRemoteMenuItem(data)
+}
+
+export async function deleteRemoteMenuItem(dishId) {
+  const { error } = await supabase
+    .from('restaurant_menu_items')
+    .delete()
+    .eq('id', dishId)
+  throwIfError(error)
+}
+
+export async function fetchRestaurantProfile() {
+  const { data, error } = await supabase
+    .from('restaurant_profile')
+    .select('name, address, email, phone, opening_hours')
+    .eq('id', 1)
+    .maybeSingle()
+  throwIfError(error)
+  if (!data) return initialRestaurantProfile
+  return {
+    name: data.name,
+    address: data.address,
+    email: data.email,
+    phone: data.phone,
+    openingHours: data.opening_hours,
+  }
+}
+
+export async function saveRemoteRestaurantProfile(profile) {
+  const { data, error } = await supabase
+    .from('restaurant_profile')
+    .upsert({
+      id: 1,
+      name: profile.name.trim(),
+      address: profile.address.trim(),
+      email: profile.email.trim(),
+      phone: profile.phone.trim(),
+      opening_hours: profile.openingHours.trim(),
+    }, { onConflict: 'id' })
+    .select('name, address, email, phone, opening_hours')
+    .single()
+  throwIfError(error)
+  return {
+    name: data.name,
+    address: data.address,
+    email: data.email,
+    phone: data.phone,
+    openingHours: data.opening_hours,
+  }
+}
+
+export async function fetchOrders() {
+  const { data, error } = await supabase
+    .from('orders')
+    .select('*, order_items(*), order_status_history(*)')
+    .order('created_at', { ascending: false })
+  throwIfError(error)
+  return (data || []).map(mapRemoteOrder)
+}
+
+export async function fetchCustomerProfiles() {
+  const { data, error } = await supabase
+    .from('customer_profiles')
+    .select('customer_id, full_name, email, phone, is_active, registered_at, updated_at')
+    .order('registered_at', { ascending: false })
+  throwIfError(error)
+  return data || []
+}
+
+export async function fetchCustomerProfile(customerId) {
+  const { data, error } = await supabase
+    .from('customer_profiles')
+    .select('customer_id, full_name, email, phone, is_active, registered_at, updated_at')
+    .eq('customer_id', customerId)
+    .maybeSingle()
+  throwIfError(error)
+  return data
+}
+
+export async function fetchCustomerActivity(customerId) {
+  const { data, error } = await supabase
+    .from('customer_activity')
+    .select('id, customer_id, event_type, related_order_id, related_product_id, details, created_at')
+    .eq('customer_id', customerId)
+    .order('created_at', { ascending: false })
+    .limit(1000)
+  throwIfError(error)
+  return data || []
+}
+
+export async function fetchCustomerActivitySummaries() {
+  const { data, error } = await supabase.rpc('list_customer_activity_summaries')
+  throwIfError(error)
+  return data || []
+}
+
+export async function fetchCustomerAuditLog(customerId) {
+  const { data, error } = await supabase
+    .from('customer_admin_audit_log')
+    .select('id, admin_id, customer_id, action, previous_values, updated_values, created_at')
+    .eq('customer_id', customerId)
+    .order('created_at', { ascending: false })
+    .limit(100)
+  throwIfError(error)
+  return data || []
+}
+
+export async function saveRemoteCustomerProfile({ fullName, email, phone }) {
+  const { data, error } = await supabase.rpc('save_customer_profile', {
+    p_full_name: fullName,
+    p_email: email,
+    p_phone: phone || null,
+  })
+  throwIfError(error)
+  return data
+}
+
+export async function setRemoteCustomerStatus(customerId, isActive) {
+  const { data, error } = await supabase.rpc('set_customer_account_status', {
+    p_customer_id: customerId,
+    p_is_active: isActive,
+  })
+  throwIfError(error)
+  return data
+}
+
+export async function updateRemoteCustomerContact({ customerId, fullName, phone }) {
+  const { data, error } = await supabase.rpc('update_customer_contact', {
+    p_customer_id: customerId,
+    p_full_name: fullName,
+    p_phone: phone || null,
+  })
+  throwIfError(error)
+  return data
+}
+
+export async function recordRemoteCustomerActivity({
+  eventType,
+  orderId = null,
+  productId = null,
+  quantity = null,
+}) {
+  const { error } = await supabase.rpc('record_customer_activity', {
+    p_event_type: eventType,
+    p_related_order_id: orderId,
+    p_related_product_id: productId,
+    p_quantity: quantity,
+  })
+  throwIfError(error)
+}
+
+export async function createRemoteOrder({ tableId, customerName, items }) {
+  const { data, error } = await supabase.rpc('create_restaurant_order', {
+    p_table_id: tableId,
+    p_customer_name: customerName,
+    p_items: items.map((item) => ({
+      dishId: item.dishId,
+      quantity: item.quantity,
+      options: {
+        size: item.options?.size || 'Regular',
+        extras: item.options?.extras || [],
+        instructions: item.options?.instructions || '',
+      },
+    })),
+  })
+  throwIfError(error)
+  return mapRemoteOrder(data)
+}
+
+export async function updateRemoteOrderStatus(orderId, status) {
+  const { error } = await supabase.rpc('update_restaurant_order_status', {
+    p_order_id: orderId,
+    p_status: status,
+  })
+  throwIfError(error)
+}
+
+export async function recordRemotePayment(orderId) {
+  const { error } = await supabase.rpc('record_restaurant_payment', {
+    p_order_id: orderId,
+  })
+  throwIfError(error)
+}
+
+export async function fetchOrderMessages(orderId) {
+  const { data, error } = await supabase
+    .from('order_messages')
+    .select('id, order_id, sender_id, sender_kind, body, created_at, read_at')
+    .eq('order_id', orderId)
+    .order('created_at', { ascending: true })
+  throwIfError(error)
+  return data || []
+}
+
+export async function insertOrderMessage({ orderId, senderId, body }) {
+  const { data, error } = await supabase
+    .from('order_messages')
+    .insert({ order_id: orderId, sender_id: senderId, body })
+    .select('id, order_id, sender_id, sender_kind, body, created_at, read_at')
+    .single()
+  throwIfError(error)
+  return data
+}
+
+export async function markRemoteMessagesRead(orderId) {
+  const { error } = await supabase.rpc('mark_order_messages_read', {
+    p_order_id: orderId,
+  })
+  throwIfError(error)
+}
+
+export async function fetchMessageSummaries() {
+  const { data, error } = await supabase
+    .from('order_messages')
+    .select('order_id, sender_id, read_at')
+  throwIfError(error)
+  return data || []
+}
