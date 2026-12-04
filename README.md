@@ -20,11 +20,13 @@ npm run build
 npm run preview
 ```
 
-The project includes a web manifest and custom icons. No service worker is registered, so the PWA is installable but does not promise offline ordering. `public/_redirects` configures SPA route fallback for Cloudflare Pages and Netlify; on other static hosts configure unknown application routes to serve `/index.html`.
+The project includes a web manifest and custom icons. No service worker is registered, so the PWA is installable but does not promise offline ordering. Cloudflare Pages automatically serves the root `index.html` for unmatched routes when there is no top-level `404.html`, which supports React Router refreshes without a redirect rule. For other static hosts, configure unknown application routes to serve `/index.html`.
 
 ### Cloudflare Pages
 
 Use the repository root as the project root, `npm run build` as the build command, and `dist` as the build output directory. Use Node.js 22.23.5 (the version in `.nvmrc`); if needed, set `NODE_VERSION` to `22.23.5` in the Pages build environment.
+
+Deploy this project as a **Pages** project to use these settings. If deploying to **Workers Static Assets** with Wrangler instead, configure `assets.directory` as `./dist` and `assets.not_found_handling` as `single-page-application` in the Wrangler configuration.
 
 If using Supabase, add `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY` to the Pages production (and preview, if needed) environment variables, then rebuild. Vite embeds these `VITE_` values into the browser bundle at build time, so only public Supabase URL/anon values belong there—never a service-role key. Supabase is optional; without both values the app uses local demo mode. `VITE_PUBLIC_URL` is only needed when generating Android QR codes that should point to the deployed website.
 
