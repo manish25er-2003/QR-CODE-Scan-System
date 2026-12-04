@@ -104,7 +104,7 @@ export default function AdminLayout() {
   const sidebar = (
     <aside className={`admin-sidebar ${collapsed ? 'is-collapsed' : ''} ${drawerOpen ? 'is-open' : ''}`}>
       <Link to="/admin/dashboard" className="admin-brand">
-        <span className="brand-mark"><RestaurantLogo /></span>
+        <RestaurantLogo />
         {!collapsed && <span><strong>{restaurantProfile.name}</strong><small>Restaurant console</small></span>}
       </Link>
       <div className="sidebar-label">{!collapsed && 'WORKSPACE'}</div>

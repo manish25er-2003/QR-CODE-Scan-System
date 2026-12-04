@@ -128,7 +128,7 @@ The release APK is written to `android/app/build/outputs/apk/release/app-release
 
 ## Table QR codes and Android links
 
-Web QR codes continue to use the table URL format `/?table=TABLE-01` through `/?table=TABLE-08`. For Android builds, set `VITE_PUBLIC_URL` to the deployed website origin before building if QR codes should open the public website:
+Web QR codes continue to use the table URL format `/?table=TABLE-01` through `/?table=TABLE-08`. Guests arriving without a table link enter their name, then scan a table QR code or enter its registered ID; a valid table link skips the extra identification step after the name. Camera scanning requires HTTPS and manual entry remains available if camera access is unavailable. For Android builds, set `VITE_PUBLIC_URL` to the deployed website origin before building if QR codes should open the public website:
 
 ```sh
 VITE_PUBLIC_URL=https://your-domain.example npm run android:apk:debug

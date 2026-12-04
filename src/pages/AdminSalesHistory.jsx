@@ -431,7 +431,7 @@ export default function AdminSalesHistoryPage() {
     <div className="admin-page sales-history-page">
       <div className="sales-history-heading">
         <div className="history-title-lockup">
-          <span className="brand-mark history-report-mark"><RestaurantLogo /></span>
+          <RestaurantLogo className="history-report-mark" />
           <div>
             <span className="history-report-restaurant">{restaurantProfile.name}</span>
             <span className="eyebrow">RESTAURANT BUSINESS INTELLIGENCE</span>

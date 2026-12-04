@@ -178,7 +178,7 @@ export function HomePage() {
           <p>Discover your favourites and order directly from your table. Thoughtful ingredients, honest cooking, and a little something for everyone.</p>
           <div className="hero-actions">
             <Link to="/menu" className="button button-primary">Explore the menu <ArrowRight size={17} /></Link>
-            <span className="hero-table-label"><span className="table-dot" /> Dining at {customer.tableId}</span>
+            <span className="hero-table-label"><span className="table-dot" />{customer.tableVerified ? ` Dining at ${customer.tableId}` : ' Find your table'}</span>
           </div>
         </div>
         <div className="hero-caption"><span>SEASONAL • LOCAL • MADE WITH CARE</span><ArrowDownRight size={17} /></div>
@@ -571,7 +571,7 @@ export function BillPage() {
     <div className="customer-page bill-page">
       <div className="bill-toolbar"><Link to="/order-tracking" className="text-link"><ArrowLeft size={16} /> Back to your order</Link><button className="button button-secondary" type="button" onClick={() => window.print()}><Printer size={16} /> Print / Save as PDF</button></div>
       <article className="receipt">
-        <div className="receipt-brand"><span className="brand-mark receipt-brand-mark"><RestaurantLogo alt="" /></span><div><h1>{restaurantProfile.name}</h1><p>Thoughtful food, made with care.</p></div></div>
+        <div className="receipt-brand"><RestaurantLogo className="receipt-brand-mark" alt="" /><div><h1>{restaurantProfile.name}</h1><p>Thoughtful food, made with care.</p></div></div>
         <address className="receipt-address">{restaurantProfile.address}<span>{restaurantProfile.email} · {restaurantProfile.phone}</span></address>
         <div className="receipt-title-row">
           <div><span className="eyebrow">DINING DETAILS</span><h2>Guest receipt</h2></div>

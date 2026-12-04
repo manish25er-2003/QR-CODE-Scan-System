@@ -28,6 +28,7 @@ import {
   supabaseConfigured,
   updateRemoteOrderStatus,
 } from '../lib/supabase.js'
+import { findActiveTable } from '../utils/tableIdentification.js'
 
 const STORAGE_KEY = 'table-and-thyme-demo-v1'
 const RestaurantContext = createContext(null)
@@ -37,7 +38,7 @@ const freshState = () => ({
   tables: initialTables,
   orders: initialOrders,
   cart: [],
-  customer: { name: '', tableId: 'TABLE-01' },
+  customer: { name: '', tableId: '', tableVerified: false },
   restaurantProfile: initialRestaurantProfile,
   isAdminAuthenticated: false,
 })
@@ -57,10 +58,15 @@ function readState() {
       tables: Array.isArray(parsed.tables) ? parsed.tables : fallback.tables,
       orders: Array.isArray(parsed.orders) ? parsed.orders : fallback.orders,
       cart: Array.isArray(parsed.cart) ? parsed.cart : fallback.cart,
-      customer:
-        parsed.customer && typeof parsed.customer === 'object'
-          ? { ...fallback.customer, ...parsed.customer }
-          : fallback.customer,
+      customer: parsed.customer && typeof parsed.customer === 'object'
+        ? {
+            ...fallback.customer,
+            ...parsed.customer,
+            name: typeof parsed.customer.name === 'string' ? parsed.customer.name : '',
+            tableId: typeof parsed.customer.tableId === 'string' ? parsed.customer.tableId : '',
+            tableVerified: parsed.customer.tableVerified === true,
+          }
+        : fallback.customer,
       restaurantProfile:
         parsed.restaurantProfile && typeof parsed.restaurantProfile === 'object'
           ? { ...fallback.restaurantProfile, ...parsed.restaurantProfile }
@@ -380,6 +386,9 @@ export function RestaurantProvider({ children }) {
       },
       async placeOrder() {
         if (!state.cart.length || !state.customer.name.trim()) return null
+        if (!state.customer.tableVerified || !findActiveTable(state.tables, state.customer.tableId)) {
+          throw new Error('Your table could not be verified. Please identify an active table before placing an order.')
+        }
 
         if (supabaseConfigured) {
           if (!authUser?.id) throw new Error('Your secure session is not ready yet. Please try again.')

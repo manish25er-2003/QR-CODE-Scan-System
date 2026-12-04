@@ -38,7 +38,7 @@ function AdminPageFallback() {
 function NotFoundPage() {
   return (
     <div className="not-found-page">
-      <span className="brand-mark brand-mark-large"><RestaurantLogo /></span>
+      <RestaurantLogo className="brand-mark-large" />
       <span className="eyebrow">A LITTLE OFF THE MENU</span>
       <h1>We can’t find that page.</h1>
       <p>Let’s get you back to something good.</p>

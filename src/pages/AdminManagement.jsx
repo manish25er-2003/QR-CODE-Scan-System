@@ -1168,7 +1168,7 @@ export function AdminLoginPage() {
   return (
     <div className="login-page">
       <div className="login-aside">
-        <Link className="customer-brand" to="/"><span className="brand-mark"><RestaurantLogo /></span><span className="brand-copy"><strong>{restaurantProfile.name}</strong><small>Kitchen &amp; dining</small></span></Link>
+        <Link className="customer-brand" to="/"><RestaurantLogo /><span className="brand-copy"><strong>{restaurantProfile.name}</strong><small>Kitchen &amp; dining</small></span></Link>
         <div className="login-aside-content"><span className="hero-kicker"><span /> RESTAURANT WORKSPACE</span><h1>Good service<br /><em>starts here.</em></h1><p>One calm place to keep the dining room, kitchen, and guests in sync.</p><div className="login-aside-metric"><span className="login-metric-icon"><Utensils size={18} /></span><span><strong>Thoughtful hospitality</strong><small>Every detail, looked after.</small></span></div></div>
         <span className="login-aside-foot">TABLE &amp; THYME · DEMO CONSOLE</span>
       </div>

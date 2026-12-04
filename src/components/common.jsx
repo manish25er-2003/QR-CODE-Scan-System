@@ -112,12 +112,14 @@ export function PageHeader({ eyebrow, title, description, action }) {
 
 export function RestaurantLogo({ className = '', alt = '' }) {
   return (
-    <img
-      className={`restaurant-logo ${className}`}
-      src="/Fresh%20Harvest%20Chef%20Emblem.png"
-      alt={alt}
-      decoding="async"
-    />
+    <span className={`brand-mark restaurant-logo-frame ${className}`}>
+      <img
+        className="restaurant-logo"
+        src="/Fresh%20Harvest%20Chef%20Emblem.png"
+        alt={alt}
+        decoding="async"
+      />
+    </span>
   )
 }
 

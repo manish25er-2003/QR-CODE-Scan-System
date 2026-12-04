@@ -1,10 +1,14 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom'
 import {
+  ArrowLeft,
   ArrowRight,
+  CheckCircle2,
   CircleUserRound,
   ClipboardList,
+  Keyboard,
   Home,
+  QrCode,
   Search,
   ShoppingBag,
   Table2,
@@ -13,56 +17,289 @@ import {
 } from 'lucide-react'
 import { useRestaurant } from '../context/RestaurantContext.jsx'
 import { formatCurrency, Modal, RestaurantLogo, useToast } from '../components/common.jsx'
+import {
+  findActiveTable,
+  findTableRecord,
+  isTableActive,
+  parseTableQrValue,
+} from '../utils/tableIdentification.js'
 import { calculateOrderTotals } from '../utils/pricing.js'
 
-function WelcomeGate({ tableId, invalidTable, restaurantName, onContinue }) {
-  const [name, setName] = useState('')
-  const [error, setError] = useState('')
+function StaffContact({ phone }) {
+  const phoneText = typeof phone === 'string' ? phone : ''
+  const phoneLink = phoneText.replace(/[^\d+]/g, '')
 
-  function submit(event) {
-    event.preventDefault()
-    if (invalidTable) {
-      setError('This QR code does not match an active restaurant table.')
-      return
+  return (
+    <p className="welcome-contact">
+      Need help? {phoneLink
+        ? <a href={`tel:${phoneLink}`}>Call restaurant staff at {phoneText}</a>
+        : 'Please ask a restaurant team member.'}
+    </p>
+  )
+}
+
+function getTableUnavailableMessage(tables, tableId) {
+  const table = findTableRecord(tables, tableId)
+  if (table && !isTableActive(table)) {
+    return `${table.id} is currently unavailable. Please contact restaurant staff.`
+  }
+  return tableId
+    ? `We couldn't find ${tableId} in the restaurant's active tables. Check the number or ask staff for help.`
+    : 'This code does not contain a table number. Scan the QR code on your table or enter its printed number.'
+}
+
+function WelcomeGate({
+  qrTableId,
+  initialName,
+  initialTableError,
+  tables,
+  restaurantName,
+  restaurantPhone,
+  onContinue,
+}) {
+  const [step, setStep] = useState('name')
+  const [name, setName] = useState(initialName)
+  const [manualTableId, setManualTableId] = useState('')
+  const [identifiedTable, setIdentifiedTable] = useState(null)
+  const [error, setError] = useState('')
+  const [tableError, setTableError] = useState(initialTableError)
+  const [scanMessage, setScanMessage] = useState('')
+  const videoRef = useRef(null)
+
+  useEffect(() => {
+    if (step !== 'scan') return undefined
+
+    let cancelled = false
+    let scanner
+
+    async function startScanner() {
+      try {
+        const { default: QrScanner } = await import('qr-scanner')
+        if (cancelled || !videoRef.current) return
+
+        scanner = new QrScanner(
+          videoRef.current,
+          (result) => {
+            if (cancelled) return
+            const scannedTableId = parseTableQrValue(result.data)
+            const table = findActiveTable(tables, scannedTableId)
+
+            if (!table) {
+              setScanMessage(getTableUnavailableMessage(tables, scannedTableId))
+              return
+            }
+
+            setIdentifiedTable(table)
+            setTableError('')
+            setStep('confirmation')
+          },
+          {
+            preferredCamera: 'environment',
+            returnDetailedScanResult: true,
+            highlightScanRegion: true,
+            highlightCodeOutline: true,
+            maxScansPerSecond: 8,
+          },
+        )
+        await scanner.start()
+      } catch (cameraError) {
+        if (!cancelled) {
+          console.error('Could not start the table QR camera.', cameraError)
+          setScanMessage('Camera access is unavailable. Allow camera access or enter your table number instead.')
+        }
+      }
     }
-    if (name.trim().length < 2) {
+
+    void startScanner()
+    return () => {
+      cancelled = true
+      scanner?.stop()
+      scanner?.destroy()
+    }
+  }, [step, tables])
+
+  function submitName(event) {
+    event.preventDefault()
+    const trimmedName = name.trim()
+    if (trimmedName.length < 2) {
       setError('Please enter a name with at least two characters.')
       return
     }
-    onContinue(name.trim())
+
+    setError('')
+    if (qrTableId) {
+      const table = findActiveTable(tables, qrTableId)
+      if (!table) {
+        setTableError(getTableUnavailableMessage(tables, qrTableId))
+        setStep('table')
+        return
+      }
+      onContinue(trimmedName, qrTableId)
+      return
+    }
+    setName(trimmedName)
+    setStep('table')
+  }
+
+  function verifyManualTable(event) {
+    event.preventDefault()
+
+    const table = findActiveTable(tables, manualTableId)
+    if (!table) {
+      setTableError(getTableUnavailableMessage(tables, manualTableId.trim().toUpperCase()))
+      return
+    }
+
+    setIdentifiedTable(table)
+    setTableError('')
+    setStep('confirmation')
+  }
+
+  function confirmTable() {
+    const table = findActiveTable(tables, identifiedTable?.id)
+    if (!table) {
+      setTableError(getTableUnavailableMessage(tables, identifiedTable?.id))
+      setStep('table')
+      return
+    }
+    onContinue(name, table.id)
   }
 
   return (
     <div className="welcome-overlay">
-      <form className="welcome-card" onSubmit={submit}>
-        <div className="brand-mark brand-mark-large"><RestaurantLogo /></div>
-        <span className="eyebrow">WELCOME TO</span>
-        <h1>{restaurantName}</h1>
-        <p className="welcome-copy">
-          Settle in, take a look around, and let us bring something lovely to your table.
-        </p>
-        <div className="table-confirmation">
-          <span className="table-dot" />
-          {invalidTable ? 'Table could not be identified' : `You’re dining at ${tableId}`}
-        </div>
-        <label className="field-label" htmlFor="guest-name">What should we call you?</label>
-        <input
-          id="guest-name"
-          autoComplete="name"
-          placeholder="Your name"
-          value={name}
-          onChange={(event) => {
-            setName(event.target.value)
-            setError('')
-          }}
-          disabled={invalidTable}
-        />
-        {error && <p className="form-error">{error}</p>}
-        <button className="button button-primary button-wide" type="submit" disabled={invalidTable}>
-          Continue to menu <ArrowRight size={17} />
-        </button>
-        <p className="privacy-note">Your name is only used to identify your order at this table.</p>
-      </form>
+      <section
+        className={`welcome-card welcome-card-${step}`}
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="welcome-title"
+      >
+        <RestaurantLogo className="brand-mark-large" />
+        <span className="eyebrow">{step === 'name' ? 'WELCOME TO' : step === 'confirmation' ? 'TABLE IDENTIFIED' : 'TABLE & THYME'}</span>
+        <h1 id="welcome-title">
+          {step === 'name' ? restaurantName : step === 'table' ? 'Find Your Table' : step === 'scan' ? 'Scan Table QR Code' : 'Table confirmed'}
+        </h1>
+
+        {step === 'name' && (
+          <form onSubmit={submitName}>
+            <p className="welcome-copy">Settle in, take a look around, and let us bring something lovely to your table.</p>
+            {qrTableId && (
+              <div className="table-confirmation">
+                <span className="table-dot" />
+                You’re dining at {qrTableId}
+              </div>
+            )}
+            <label className="field-label" htmlFor="guest-name">What should we call you?</label>
+            <input
+              id="guest-name"
+              autoComplete="name"
+              placeholder="Your name"
+              value={name}
+              onChange={(event) => {
+                setName(event.target.value)
+                setError('')
+              }}
+            />
+            {error && <p className="form-error" role="alert">{error}</p>}
+            <button className="button button-primary button-wide" type="submit">
+              {qrTableId ? 'Continue to menu' : 'Continue to find your table'} <ArrowRight size={17} />
+            </button>
+            <p className="privacy-note">Your name is only used to identify your order.</p>
+          </form>
+        )}
+
+        {step === 'table' && (
+          <div className="welcome-table-step">
+            <p className="welcome-copy">Hi {name}, scan the QR code on your table or enter its number below.</p>
+            {tableError && <p className="table-identification-error" role="alert">{tableError}</p>}
+            <article className="table-identification-option">
+              <span className="table-identification-icon"><QrCode size={22} /></span>
+              <div>
+                <h2>Scan Table QR Code</h2>
+                <p>Point your camera at the code placed on your table.</p>
+              </div>
+              <button
+                className="button button-primary button-wide"
+                type="button"
+                onClick={() => {
+                  setScanMessage('')
+                  setStep('scan')
+                }}
+              >
+                Scan QR Code <ArrowRight size={16} />
+              </button>
+            </article>
+            <form className="manual-table-form" onSubmit={verifyManualTable}>
+              <span className="table-identification-icon"><Keyboard size={21} /></span>
+              <div className="manual-table-content">
+                <h2>Enter Table Number</h2>
+                <label className="field-label" htmlFor="manual-table-number">Use the ID printed on your table</label>
+                <datalist id="active-table-numbers">
+                  {tables.filter(isTableActive).map((table) => <option key={table.id} value={table.id} />)}
+                </datalist>
+                <div className="manual-table-controls">
+                  <input
+                    id="manual-table-number"
+                    aria-label="Table number"
+                    autoCapitalize="characters"
+                    autoComplete="off"
+                    list="active-table-numbers"
+                    maxLength={32}
+                    placeholder="TABLE-01"
+                    value={manualTableId}
+                    onChange={(event) => {
+                      setManualTableId(event.target.value)
+                      setTableError('')
+                    }}
+                  />
+                  <button className="button button-secondary" type="submit">Verify table</button>
+                </div>
+              </div>
+            </form>
+            <StaffContact phone={restaurantPhone} />
+            <button className="welcome-back-button" type="button" onClick={() => setStep('name')}>
+              <ArrowLeft size={15} /> Back to your name
+            </button>
+          </div>
+        )}
+
+        {step === 'scan' && (
+          <div className="welcome-scanner-step">
+            <p className="welcome-copy">Allow camera access, then hold the table QR code inside the frame.</p>
+            <div className="table-scanner-frame">
+              <video ref={videoRef} muted playsInline aria-label="Camera preview for scanning a table QR code" />
+            </div>
+            <p className="scanner-guidance" role={scanMessage ? 'alert' : 'status'}>
+              {scanMessage || 'Keep the code steady and well lit.'}
+            </p>
+            {scanMessage && <StaffContact phone={restaurantPhone} />}
+            <button className="button button-secondary button-wide" type="button" onClick={() => setStep('table')}>
+              <Keyboard size={16} /> Enter table number instead
+            </button>
+          </div>
+        )}
+
+        {step === 'confirmation' && identifiedTable && (
+          <div className="welcome-confirmation-step">
+            <CheckCircle2 className="table-confirmation-check" size={38} aria-hidden="true" />
+            <p className="welcome-copy">You’re all set, {name}. Your table has been verified.</p>
+            <div className="identified-table-summary">
+              <span>YOUR TABLE</span>
+              <strong>{identifiedTable.id}</strong>
+            </div>
+            <p className="table-confirmation-message">Welcome, {name}. We’ll bring your order to {identifiedTable.id}.</p>
+            <button className="button button-primary button-wide" type="button" onClick={confirmTable}>
+              Explore Menu <ArrowRight size={17} />
+            </button>
+            {tableError && <>
+              <p className="table-identification-error" role="alert">{tableError}</p>
+              <StaffContact phone={restaurantPhone} />
+            </>}
+            <button className="welcome-back-button" type="button" onClick={() => setStep('table')}>
+              <ArrowLeft size={15} /> Change table
+            </button>
+          </div>
+        )}
+      </section>
     </div>
   )
 }
@@ -225,20 +462,58 @@ export default function CustomerLayout() {
   const [mobileSearchOpen, setMobileSearchOpen] = useState(false)
   const [searchValue, setSearchValue] = useState('')
   const [profileOpen, setProfileOpen] = useState(false)
-  const requestedTable = new URLSearchParams(location.search).get('table')
-  const isValidTable = !requestedTable || tables.some((table) => table.id === requestedTable)
+  const processedTableRouteRef = useRef('')
+  const requestedTable = new URLSearchParams(location.search).get('table')?.trim() || ''
+  const requestedTableRecord = findTableRecord(tables, requestedTable)
+  const requestedActiveTable = findActiveTable(tables, requestedTable)
+  const tableRouteKey = `${location.pathname}${location.search}:${requestedActiveTable?.id || 'invalid'}`
+  const customerTable = findActiveTable(tables, customer.tableId)
   const isBillRoute = location.pathname.startsWith('/bill/')
-  const tableId = requestedTable && isValidTable ? requestedTable : customer.tableId
+  const tableId = requestedTable
+    ? requestedActiveTable?.id || ''
+    : customer.tableVerified
+      ? customerTable?.id || ''
+      : ''
+  const hasVerifiedCustomer = Boolean(
+    typeof customer.name === 'string'
+    && customer.name.trim()
+    && customer.tableVerified
+    && customerTable
+    && (!requestedTable || requestedActiveTable?.id === customerTable.id),
+  )
   const cartCount = cart.reduce((sum, item) => sum + item.quantity, 0)
   const cartTotal = calculateOrderTotals(
     cart.reduce((sum, item) => sum + item.unitPrice * item.quantity, 0),
   ).total
   const showCartSummary = cartCount > 0 && (location.pathname === '/' || location.pathname === '/menu')
+  const tableIssue = requestedTable && !requestedActiveTable
+    ? getTableUnavailableMessage(tables, requestedTableRecord?.id || requestedTable)
+    : ''
+  const initialName = requestedTable && requestedActiveTable?.id !== customer.tableId
+    ? ''
+    : typeof customer.name === 'string' ? customer.name : ''
 
   useEffect(() => {
-    if (!requestedTable || !isValidTable || requestedTable === customer.tableId) return
-    actions.setCustomer({ ...customer, name: '', tableId: requestedTable })
-  }, [requestedTable, isValidTable, customer, actions])
+    if (!requestedTable) {
+      processedTableRouteRef.current = ''
+      return
+    }
+
+    if (processedTableRouteRef.current === tableRouteKey) return
+    processedTableRouteRef.current = tableRouteKey
+
+    if (!requestedActiveTable) {
+      if (customer.tableVerified) actions.setCustomer({ ...customer, tableVerified: false })
+      return
+    }
+
+    if (customer.tableVerified && customer.tableId === requestedActiveTable.id) return
+    actions.setCustomer({
+      name: '',
+      tableId: requestedActiveTable.id,
+      tableVerified: true,
+    })
+  }, [requestedTable, requestedActiveTable, tableRouteKey, customer, actions])
 
   function search(event) {
     event.preventDefault()
@@ -246,15 +521,28 @@ export default function CustomerLayout() {
     setMobileSearchOpen(false)
   }
 
-  function continueToMenu(name) {
-    actions.setCustomer({ name, tableId: tableId || 'TABLE-01' })
+  function continueToMenu(name, verifiedTableId) {
+    const table = findActiveTable(tables, verifiedTableId)
+    if (!table) return
+
+    actions.setCustomer({ name, tableId: table.id, tableVerified: true })
+    if (requestedTable && !requestedActiveTable) {
+      const searchParams = new URLSearchParams(location.search)
+      searchParams.delete('table')
+      const search = searchParams.toString()
+      navigate({
+        pathname: location.pathname,
+        search: search ? `?${search}` : '',
+        hash: location.hash,
+      }, { replace: true })
+    }
   }
 
   return (
     <div className={`customer-shell ${showCartSummary ? 'has-cart-summary' : ''}`}>
       <header className="customer-header">
         <Link className="customer-brand" to="/">
-          <span className="brand-mark"><RestaurantLogo /></span>
+          <RestaurantLogo />
           <span className="brand-copy"><strong>{restaurantProfile.name}</strong><small>Kitchen &amp; dining</small></span>
         </Link>
         <div className="customer-header-center">
@@ -263,7 +551,7 @@ export default function CustomerLayout() {
           <NavLink to="/orders">Orders</NavLink>
         </div>
         <div className="customer-header-actions">
-          <span className="table-chip"><span className="table-dot" />{tableId}</span>
+          <span className="table-chip"><span className="table-dot" />{tableId || 'Find your table'}</span>
           <button className="icon-button customer-search-trigger" type="button" aria-label="Search menu" onClick={() => setMobileSearchOpen(!mobileSearchOpen)}>
             {mobileSearchOpen ? <X size={19} /> : <Search size={19} />}
           </button>
@@ -286,7 +574,7 @@ export default function CustomerLayout() {
       </main>
       <footer className="customer-footer">
         <Link className="customer-brand" to="/">
-          <span className="brand-mark"><RestaurantLogo /></span>
+          <RestaurantLogo />
           <strong>{restaurantProfile.name}</strong>
         </Link>
         <span>Thoughtful food, made with care. · Open daily {restaurantProfile.openingHours}</span>
@@ -320,11 +608,15 @@ export default function CustomerLayout() {
           }}
         />
       )}
-      {(!customer.name || !isValidTable) && !isBillRoute && (
+      {!hasVerifiedCustomer && !isBillRoute && (
         <WelcomeGate
-          tableId={tableId || 'TABLE-01'}
-          invalidTable={!isValidTable}
+          key={`${location.pathname}:${requestedTable || 'manual-table-flow'}`}
+          qrTableId={requestedActiveTable?.id || ''}
+          initialName={initialName}
+          initialTableError={tableIssue}
+          tables={tables}
           restaurantName={restaurantProfile.name}
+          restaurantPhone={restaurantProfile.phone}
           onContinue={continueToMenu}
         />
       )}
