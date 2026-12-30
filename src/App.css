@@ -247,6 +247,31 @@
   gap: 10px;
 }
 
+.admin-access-link {
+  min-height: 36px;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0 9px;
+  color: #a95f2f;
+  background: #fff8f1;
+  border: 1px solid #f0e2d2;
+  border-radius: 8px;
+  font-size: 12px;
+  font-weight: 650;
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+.admin-access-link:hover {
+  background: #fff1e3;
+  border-color: #e8c8ac;
+}
+
+.welcome-admin-access {
+  margin: 10px auto;
+}
+
 .table-chip {
   min-height: 36px;
   display: inline-flex;
@@ -4167,6 +4192,13 @@
 
   .customer-header-actions {
     gap: 3px;
+  }
+
+  .admin-access-link {
+    min-height: 34px;
+    gap: 4px;
+    padding: 0 6px;
+    font-size: 11px;
   }
 
   .customer-header-actions .table-chip,

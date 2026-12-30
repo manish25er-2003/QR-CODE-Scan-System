@@ -8,6 +8,7 @@ import {
   ClipboardList,
   Keyboard,
   Home,
+  LayoutDashboard,
   QrCode,
   Search,
   ShoppingBag,
@@ -178,6 +179,9 @@ function WelcomeGate({
         <h1 id="welcome-title">
           {step === 'name' ? restaurantName : step === 'table' ? 'Find Your Table' : step === 'scan' ? 'Scan Table QR Code' : 'Table confirmed'}
         </h1>
+        <Link className="admin-access-link welcome-admin-access" to="/admin/login" aria-label="Admin Access">
+          <LayoutDashboard size={16} /><span>Admin Access</span>
+        </Link>
 
         {step === 'name' && (
           <form onSubmit={submitName}>
@@ -555,6 +559,9 @@ export default function CustomerLayout() {
           <button className="icon-button customer-search-trigger" type="button" aria-label="Search menu" onClick={() => setMobileSearchOpen(!mobileSearchOpen)}>
             {mobileSearchOpen ? <X size={19} /> : <Search size={19} />}
           </button>
+          <Link className="admin-access-link" to="/admin/login" aria-label="Admin Access" title="Admin Access">
+            <LayoutDashboard size={16} /><span>Admin Access</span>
+          </Link>
           <button className="guest-button" type="button" onClick={() => setProfileOpen(true)} aria-label="Edit your profile">
             <CircleUserRound size={18} /><span>{customer.name || 'Guest'}</span>
           </button>
