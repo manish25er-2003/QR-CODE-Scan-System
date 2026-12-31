@@ -13,6 +13,7 @@ import {
   HomePage,
   MenuPage,
   OrderTrackingPage,
+  ReservationPage,
 } from './pages/CustomerPages.jsx'
 import { RestaurantLogo } from './components/common.jsx'
 
@@ -145,6 +146,7 @@ export default function App() {
           <Route path="menu" element={<MenuPage />} />
           <Route path="cart" element={<CartPage />} />
           <Route path="orders" element={<CustomerOrdersPage />} />
+          <Route path="reservations" element={<ReservationPage />} />
           <Route path="order-tracking" element={<OrderTrackingPage />} />
           <Route path="bill/:orderId" element={<BillPage />} />
         </Route>

@@ -1,7 +1,8 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
   ArrowDownRight,
   ArrowRight,
+  CalendarDays,
   Check,
   ChefHat,
   Clock3,
@@ -32,6 +33,17 @@ import {
 } from 'recharts'
 import { useRestaurant } from '../context/RestaurantContext.jsx'
 import { ConfirmDialog, EmptyState, FoodImage, formatCompactCurrency, formatCurrency, formatDate, PageHeader, StatusBadge, Modal, useToast } from '../components/common.jsx'
+import {
+  assignRemoteReservation,
+  checkInRemoteReservation,
+  createRemoteTable,
+  fetchRestaurantTableBoard,
+  fetchRestaurantReservations,
+  releaseRemoteTableSession,
+  setRemoteTableStatus,
+  supabase,
+  updateRemoteTable,
+} from '../lib/supabase.js'
 
 const chartColors = ['#e58b45', '#7697b9', '#3d9875', '#e7b45b', '#a8b5c5']
 const flow = ['Received', 'Confirmed', 'Preparing', 'Ready', 'Served']
@@ -84,7 +96,12 @@ export function AdminDashboardPage() {
   }, [orders])
   const todayRevenue = revenueData.at(-1)?.revenue || 0
   const activeOrders = orders.filter((order) => !['Served', 'Cancelled'].includes(order.status))
-  const occupiedTables = tables.filter((table) => activeForTable(orders, table.id)).length
+  const occupiedTables = backend.tableManagementReady
+    ? tables.filter((table) => table.status === 'occupied').length
+    : tables.filter((table) => activeForTable(orders, table.id)).length
+  const availableTables = backend.tableManagementReady
+    ? tables.filter((table) => table.status === 'available').length
+    : tables.length - occupiedTables
   const todaysOrders = orders.filter((order) =>
     order.status !== 'Cancelled' &&
     new Date(order.createdAt).toDateString() === new Date().toDateString(),
@@ -131,7 +148,7 @@ export function AdminDashboardPage() {
     { label: 'Active orders', value: activeOrders.length.toString(), note: 'In the service queue', icon: Clock3, tone: 'green' },
     { label: 'Items sold', value: todayItemsSold.toString(), note: 'Across today’s orders', icon: Utensils, tone: 'gold' },
     { label: 'Occupied tables', value: occupiedTables.toString(), note: `Of ${tables.length} dining tables`, icon: UsersRound, tone: 'rose' },
-    { label: 'Available tables', value: (tables.length - occupiedTables).toString(), note: 'Ready for the next guests', icon: Table2, tone: 'purple' },
+    { label: 'Available tables', value: availableTables.toString(), note: 'Ready for the next guests', icon: Table2, tone: 'purple' },
   ]
   const currentWeekday = new Date().toLocaleDateString('en-US', { weekday: 'long' }).toUpperCase()
 
@@ -216,18 +233,25 @@ export function AdminDashboardPage() {
           </div>
           <div className="dashboard-occupancy-summary">
             <div><strong>{occupiedTables}</strong><span>In service</span></div>
-            <div><strong>{tables.length - occupiedTables}</strong><span>Available</span></div>
+            <div><strong>{availableTables}</strong><span>Available</span></div>
             <div className="dashboard-occupancy-track"><span style={{ width: `${tables.length ? (occupiedTables / tables.length) * 100 : 0}%` }} /></div>
           </div>
           <div className="dashboard-table-list">
             {tables.map((table) => {
               const order = activeForTable(orders, table.id)
+              const status = backend.tableManagementReady ? table.status : order ? 'occupied' : 'available'
+              const statusLabel = {
+                available: 'Available',
+                occupied: 'Occupied',
+                reserved: 'Reserved',
+                cleaning: 'Cleaning',
+              }[status] || 'Available'
               return (
                 <div key={table.id}>
-                  <span className={`dashboard-table-dot ${order ? 'occupied' : ''}`} />
+                  <span className={`dashboard-table-dot ${status}`} />
                   <strong>{table.id.replace('TABLE-', 'Table ')}</strong>
                   <small>{table.capacity} seats</small>
-                  <span className={order ? 'table-label-busy' : 'table-label-available'}>{order ? order.status : 'Available'}</span>
+                  <span className={status === 'available' ? 'table-label-available' : 'table-label-busy'}>{statusLabel}</span>
                 </div>
               )
             })}
@@ -484,31 +508,226 @@ function TableQrModal({ table, onClose }) {
 }
 
 export function AdminTablesPage() {
-  const { tables, orders } = useRestaurant()
+  const { tables, orders, backend, actions } = useRestaurant()
+  const notify = useToast()
+  const [tableBoard, setTableBoard] = useState([])
+  const [reservationList, setReservationList] = useState([])
+  const [boardError, setBoardError] = useState('')
   const [selectedTable, setSelectedTable] = useState(null)
-  const availableCount = tables.filter((table) => !activeForTable(orders, table.id)).length
+  const [tableEditorOpen, setTableEditorOpen] = useState(false)
+  const [editingTable, setEditingTable] = useState(null)
+  const [tableNumber, setTableNumber] = useState('')
+  const [capacity, setCapacity] = useState('2')
+  const [saving, setSaving] = useState(false)
+  const [busyTableId, setBusyTableId] = useState('')
+  const [assignmentTargets, setAssignmentTargets] = useState({})
+  const isAdmin = backend.staffRole === 'admin'
+
+  const refreshBoard = useCallback(async () => {
+    const [board, reservations] = await Promise.all([
+      fetchRestaurantTableBoard(),
+      fetchRestaurantReservations(),
+    ])
+    setTableBoard(board)
+    setReservationList(reservations)
+    setBoardError('')
+    return board
+  }, [])
+
+  useEffect(() => {
+    if (!backend.configured || !backend.ready || !backend.tableManagementReady || !backend.staffRole) return undefined
+    let active = true
+    const refresh = () => {
+      void refreshBoard().catch((error) => {
+        console.error('Could not refresh the restaurant floor plan.', error)
+        if (active) setBoardError(error.message || 'Could not load the live table board.')
+      })
+    }
+    const channel = supabase
+      .channel('admin-restaurant-table-board')
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'restaurant_tables' }, refresh)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'table_reservations' }, refresh)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'table_sessions' }, refresh)
+      .subscribe()
+    const refreshInterval = window.setInterval(refresh, 60_000)
+    refresh()
+    return () => {
+      active = false
+      window.clearInterval(refreshInterval)
+      void supabase.removeChannel(channel)
+    }
+  }, [backend.configured, backend.ready, backend.tableManagementReady, backend.staffRole, refreshBoard])
+
+  const boardByTableId = new Map(tableBoard.map((row) => [row.table_id, row]))
+  const tableEntries = tables.map((table) => {
+    const live = backend.configured ? boardByTableId.get(table.databaseId) : null
+    const order = activeForTable(orders, table.id)
+    const status = live
+      ? live.status.charAt(0).toUpperCase() + live.status.slice(1)
+      : backend.configured ? 'Available' : tableStatus(order)
+    return { table, live, order, status }
+  })
+  const availableCount = tableEntries.filter(({ status }) => status === 'Available').length
+
+  function openTableEditor(table = null) {
+    setEditingTable(table)
+    setTableNumber(table?.id || '')
+    setCapacity(String(table?.capacity || 2))
+    setTableEditorOpen(true)
+  }
+
+  async function saveTable(event) {
+    event.preventDefault()
+    setSaving(true)
+    try {
+      if (editingTable) {
+        await updateRemoteTable(editingTable.databaseId, tableNumber, Number(capacity))
+      } else {
+        await createRemoteTable(tableNumber, Number(capacity))
+      }
+      await actions.refreshTables()
+      await refreshBoard()
+      setTableEditorOpen(false)
+      notify(editingTable ? 'Table details updated.' : 'Table added to the dining room.', 'success')
+    } catch (error) {
+      console.error('Could not save restaurant table details.', error)
+      notify(error.message || 'Could not save this table.', 'error')
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  async function runTableAction(table, action, successMessage) {
+    setBusyTableId(table.id)
+    try {
+      await action()
+      await actions.refreshTables()
+      await refreshBoard()
+      notify(successMessage, 'success')
+    } catch (error) {
+      console.error(`Could not update ${table.id}.`, error)
+      notify(error.message || `Could not update ${table.id}.`, 'error')
+    } finally {
+      setBusyTableId('')
+    }
+  }
 
   return (
     <div className="admin-page">
-      <PageHeader eyebrow="FLOOR PLAN" title="Tables" description={`${availableCount} of ${tables.length} tables are available for the next guests.`} />
-      <div className="table-status-legend"><span><i className="legend-available" />Available</span><span><i className="legend-occupied" />In service</span><span><i className="legend-ready" />Ready to serve</span><span><i className="legend-bill" />Bill requested</span></div>
-      <div className="admin-tables-grid">
-        {tables.map((table) => {
-          const order = activeForTable(orders, table.id)
-          const status = tableStatus(order)
+      <PageHeader
+        eyebrow="FLOOR PLAN"
+        title="Tables"
+        description={`${availableCount} of ${tables.length} tables are available now.`}
+        action={isAdmin && backend.tableManagementReady ? <button className="button button-primary" type="button" onClick={() => openTableEditor()}><Plus size={16} /> Add table</button> : null}
+      />
+      <div className="table-status-legend">
+        <span><i className="legend-available" />Available</span>
+        <span><i className="legend-occupied" />Occupied</span>
+        <span><i className="legend-ready" />Reserved</span>
+        <span><i className="legend-bill" />Cleaning</span>
+      </div>
+      {backend.configured && !backend.ready && <div className="backend-notice" role="status">{backend.error || 'Connecting to live restaurant tables…'}</div>}
+      {backend.configured && backend.ready && !backend.tableManagementReady && <div className="backend-notice backend-notice-error" role="alert">Persistent table management is not enabled in this Supabase project yet. Apply the table/reservation migration from the setup guide, then reload. {backend.tableManagementError}</div>}
+      {boardError && <div className="backend-notice backend-notice-error" role="alert">{boardError}</div>}
+      {backend.configured && backend.ready && !backend.staffRole && <div className="backend-notice backend-notice-error" role="alert">Staff access is required to view reservation names and manage tables.</div>}
+      {(!backend.configured || backend.tableManagementReady) && <div className="admin-tables-grid">
+        {tableEntries.map(({ table, live, order, status }) => {
+          const busy = busyTableId === table.id
+          const customerName = live?.customer_name || order?.customerName
+          const checkInOpen = live?.reservation_starts_at
+            && new Date(live.reservation_starts_at) <= new Date(Date.now() + 30 * 60_000)
+            && new Date(live.reservation_ends_at) > new Date()
           return (
-            <article className={`admin-table-card table-${status.toLowerCase().replaceAll(' ', '-')}`} key={table.id}>
+            <article className={`admin-table-card table-${status.toLowerCase().replaceAll(' ', '-')}`} key={table.databaseId || table.id}>
               <div className="table-card-top"><span className="table-card-number"><Table2 size={17} />{table.id}</span><StatusBadge status={status} /></div>
               <div className="table-seats"><UsersRound size={15} /> Seats up to {table.capacity}</div>
-              <div className="table-occupancy"><div className="occupancy-track"><span style={{ width: order ? `${Math.min(100, (1 / table.capacity) * 100)}%` : '0%' }} /></div><span>{order ? '1 guest' : 'No guests'}</span></div>
-              {order ? (
-                <div className="table-active-order"><div><small>ACTIVE ORDER</small><strong>{order.customerName}</strong><span>{order.id} · {order.status}</span></div><b>{formatCurrency(order.total)}</b></div>
-              ) : <div className="table-available-note"><span className="live-dot" />Ready for guests</div>}
-              <button className="button button-secondary button-wide table-qr-button" type="button" onClick={() => setSelectedTable(table)}><span>Generate QR code</span><ArrowRight size={15} /></button>
+              <div className="table-occupancy"><div className="occupancy-track"><span style={{ width: live?.guest_count ? `${Math.min(100, (live.guest_count / table.capacity) * 100)}%` : order ? `${Math.min(100, (1 / table.capacity) * 100)}%` : '0%' }} /></div><span>{live?.guest_count || (order ? 1 : 0)} guests</span></div>
+              {customerName ? (
+                <div className="table-active-order"><div><small>{status === 'Occupied' ? 'DINING SESSION' : 'RESERVATION'}</small><strong>{customerName}</strong><span>{live?.reservation_starts_at ? formatDate(live.reservation_starts_at) : order ? `${order.id} · ${order.status}` : `${live?.guest_count || 0} guests`}</span></div>{order && <b>{formatCurrency(order.total)}</b>}</div>
+              ) : <div className="table-available-note"><span className="live-dot" />{status === 'Cleaning' ? 'Being cleaned' : 'Ready for guests'}</div>}
+              {backend.configured && live && (
+                <div className="table-management-actions">
+                  {live.status === 'occupied' && live.session_id && (
+                    <button className="button button-secondary button-wide" type="button" disabled={busy} onClick={() => void runTableAction(table, () => releaseRemoteTableSession(live.session_id), 'Table released.')}>
+                      {busy ? 'Updating…' : 'Release table'}
+                    </button>
+                  )}
+                  {live.status === 'reserved' && live.reservation_id && (
+                    <>
+                      <button className="button button-primary button-wide" type="button" disabled={busy || !checkInOpen} title={checkInOpen ? 'Check in this guest' : 'Check-in opens 30 minutes before the reservation'} onClick={() => void runTableAction(table, () => checkInRemoteReservation(live.reservation_id), 'Guest checked in.')}>
+                        {busy ? 'Updating…' : 'Check in guest'}
+                      </button>
+                      <div className="reservation-reassign">
+                        <select aria-label={`Reassign ${table.id} reservation`} value={assignmentTargets[live.reservation_id] || ''} onChange={(event) => setAssignmentTargets((current) => ({ ...current, [live.reservation_id]: event.target.value }))}>
+                          <option value="">Reassign table…</option>
+                          {tables.filter((candidate) => candidate.databaseId !== table.databaseId && candidate.capacity >= (live.guest_count || 1) && candidate.status !== 'cleaning').map((candidate) => (
+                            <option key={candidate.databaseId} value={candidate.databaseId}>{candidate.id} · {candidate.capacity} seats</option>
+                          ))}
+                        </select>
+                        <button className="button button-secondary" type="button" disabled={busy || !assignmentTargets[live.reservation_id]} onClick={() => void runTableAction(table, () => assignRemoteReservation(live.reservation_id, assignmentTargets[live.reservation_id]), 'Reservation table reassigned.')}>Assign</button>
+                      </div>
+                    </>
+                  )}
+                  {live.status === 'cleaning' && (
+                    <button className="button button-secondary button-wide" type="button" disabled={busy} onClick={() => void runTableAction(table, () => setRemoteTableStatus(table.databaseId, 'available'), 'Table marked available.')}>
+                      {busy ? 'Updating…' : 'Mark available'}
+                    </button>
+                  )}
+                  {live.status === 'available' && (
+                    <button className="button button-secondary button-wide" type="button" disabled={busy} onClick={() => void runTableAction(table, () => setRemoteTableStatus(table.databaseId, 'cleaning'), 'Table marked for cleaning.')}>
+                      {busy ? 'Updating…' : 'Mark cleaning'}
+                    </button>
+                  )}
+                </div>
+              )}
+              <div className="table-card-footer">
+                <button className="button button-secondary table-qr-button" type="button" onClick={() => setSelectedTable(table)}><span>Generate QR</span><ArrowRight size={15} /></button>
+                {isAdmin && <button className="button button-secondary table-edit-button" type="button" onClick={() => openTableEditor(table)}>Edit</button>}
+              </div>
             </article>
           )
         })}
-      </div>
+      </div>}
+      {backend.configured && backend.tableManagementReady && backend.staffRole && (
+        <section className="admin-card reservation-admin-list">
+          <div className="card-heading"><div><span className="eyebrow">FRONT OF HOUSE</span><h2>Upcoming reservations</h2><p>Confirmed and checked-in bookings for the dining room.</p></div><span className="live-indicator"><CalendarDays size={15} /> {reservationList.length} bookings</span></div>
+          {reservationList.length ? (
+            <div className="reservation-admin-rows">
+              {reservationList.map((reservation) => {
+                const canCheckIn = reservation.status === 'confirmed'
+                  && new Date(reservation.starts_at) <= new Date(Date.now() + 30 * 60_000)
+                  && new Date(reservation.ends_at) > new Date()
+                const table = { id: reservation.table_number, databaseId: reservation.table_id }
+                return (
+                  <div className="reservation-admin-row" key={reservation.reservation_id}>
+                    <div><strong>{reservation.customer_name}</strong><span>{reservation.table_number} · {reservation.guest_count} guests</span></div>
+                    <time>{formatDate(reservation.starts_at)}</time>
+                    <StatusBadge status={reservation.status.replace('_', ' ')} />
+                    {reservation.status === 'confirmed' && (
+                      <button className="button button-secondary" type="button" disabled={!canCheckIn || busyTableId === table.id} title={canCheckIn ? 'Check in this guest' : 'Check-in opens 30 minutes before the reservation'} onClick={() => void runTableAction(table, () => checkInRemoteReservation(reservation.reservation_id), 'Guest checked in.')}>
+                        Check in
+                      </button>
+                    )}
+                  </div>
+                )
+              })}
+            </div>
+          ) : <EmptyState icon={CalendarDays} title="No upcoming reservations" description="New customer bookings will appear here in real time." />}
+        </section>
+      )}
+      {tableEditorOpen && isAdmin && backend.tableManagementReady && (
+        <Modal title={editingTable?.databaseId ? 'Edit restaurant table' : 'Add restaurant table'} description="Set the table label and seating capacity." onClose={() => !saving && setTableEditorOpen(false)}>
+          <form className="table-editor-form" onSubmit={saveTable}>
+            <label className="field-label" htmlFor="managed-table-number">Table number
+              <input id="managed-table-number" required maxLength={30} pattern="TABLE-[A-Za-z0-9-]{1,24}" placeholder="TABLE-09" value={tableNumber} onChange={(event) => setTableNumber(event.target.value.toUpperCase())} />
+            </label>
+            <label className="field-label" htmlFor="managed-table-capacity">Seating capacity
+              <input id="managed-table-capacity" type="number" min="1" max="40" required value={capacity} onChange={(event) => setCapacity(event.target.value)} />
+            </label>
+            <button className="button button-primary button-wide" type="submit" disabled={saving}>{saving ? 'Saving…' : editingTable?.databaseId ? 'Save table' : 'Add table'}</button>
+          </form>
+        </Modal>
+      )}
       {selectedTable && <TableQrModal table={selectedTable} onClose={() => setSelectedTable(null)} />}
     </div>
   )

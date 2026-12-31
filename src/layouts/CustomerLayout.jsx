@@ -473,6 +473,7 @@ export default function CustomerLayout() {
   const tableRouteKey = `${location.pathname}${location.search}:${requestedActiveTable?.id || 'invalid'}`
   const customerTable = findActiveTable(tables, customer.tableId)
   const isBillRoute = location.pathname.startsWith('/bill/')
+  const isReservationRoute = location.pathname === '/reservations'
   const tableId = requestedTable
     ? requestedActiveTable?.id || ''
     : customer.tableVerified
@@ -553,6 +554,7 @@ export default function CustomerLayout() {
           <NavLink to="/" end>Discover</NavLink>
           <NavLink to="/menu">Our menu</NavLink>
           <NavLink to="/orders">Orders</NavLink>
+          <NavLink to="/reservations">Reservations</NavLink>
         </div>
         <div className="customer-header-actions">
           <span className="table-chip"><span className="table-dot" />{tableId || 'Find your table'}</span>
@@ -597,6 +599,7 @@ export default function CustomerLayout() {
         <NavLink to="/" end><Home size={19} /><span>Home</span></NavLink>
         <NavLink to="/menu"><Utensils size={19} /><span>Menu</span></NavLink>
         <NavLink to="/orders"><ClipboardList size={19} /><span>Orders</span></NavLink>
+        <NavLink to="/reservations"><Table2 size={19} /><span>Book</span></NavLink>
         <NavLink to="/cart" aria-label={`Cart, ${cartCount} items`}><ShoppingBag size={19} /><span>Cart</span>{cartCount > 0 && <b>{cartCount}</b>}</NavLink>
         <button type="button" onClick={() => setProfileOpen(true)} aria-label="Open profile"><CircleUserRound size={19} /><span>Profile</span></button>
       </nav>
@@ -615,7 +618,7 @@ export default function CustomerLayout() {
           }}
         />
       )}
-      {!hasVerifiedCustomer && !isBillRoute && (
+      {!hasVerifiedCustomer && !isBillRoute && !isReservationRoute && (
         <WelcomeGate
           key={`${location.pathname}:${requestedTable || 'manual-table-flow'}`}
           qrTableId={requestedActiveTable?.id || ''}

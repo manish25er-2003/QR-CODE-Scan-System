@@ -1,9 +1,11 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
   ArrowDownRight,
   ArrowLeft,
   ArrowRight,
+  CalendarDays,
   Check,
+  CheckCircle2,
   ChefHat,
   Clock3,
   Flame,
@@ -16,8 +18,10 @@ import {
   ShieldCheck,
   ShoppingBag,
   Star,
+  Table2,
   Trash2,
   Utensils,
+  UsersRound,
   X,
 } from 'lucide-react'
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
@@ -25,7 +29,14 @@ import { categories, defaultCustomizationOptions } from '../data/restaurantData.
 import { useRestaurant } from '../context/RestaurantContext.jsx'
 import { calculateOrderTotals } from '../utils/pricing.js'
 import OrderChat from '../components/OrderChat.jsx'
-import { fetchOrderMessages, supabase } from '../lib/supabase.js'
+import {
+  cancelRemoteReservation,
+  createRemoteReservation,
+  fetchAvailableRestaurantTables,
+  fetchCustomerReservations,
+  fetchOrderMessages,
+  supabase,
+} from '../lib/supabase.js'
 import {
   EmptyState,
   FoodImage,
@@ -178,6 +189,7 @@ export function HomePage() {
           <p>Discover your favourites and order directly from your table. Thoughtful ingredients, honest cooking, and a little something for everyone.</p>
           <div className="hero-actions">
             <Link to="/menu" className="button button-primary">Explore the menu <ArrowRight size={17} /></Link>
+            <Link to="/reservations" className="button button-secondary"><CalendarDays size={16} /> Reserve a table</Link>
             <span className="hero-table-label"><span className="table-dot" />{customer.tableVerified ? ` Dining at ${customer.tableId}` : ' Find your table'}</span>
           </div>
         </div>
@@ -413,6 +425,248 @@ export function CustomerOrdersPage() {
       ) : (
         <EmptyState icon={Clock3} title="No orders for this guest yet" description={backend.configured ? 'Orders placed with this secure customer session will be listed here.' : 'Once you place an order in this browser, you can follow it here.'} action={<Link className="button button-primary" to="/menu">Choose something lovely <ArrowRight size={17} /></Link>} />
       )}
+    </div>
+  )
+}
+
+function defaultReservationDateTime() {
+  const value = new Date(Date.now() + 60 * 60 * 1000)
+  value.setMinutes(Math.ceil(value.getMinutes() / 15) * 15, 0, 0)
+  const local = new Date(value.getTime() - value.getTimezoneOffset() * 60_000)
+    .toISOString()
+    .slice(0, 16)
+  return { date: local.slice(0, 10), time: local.slice(11, 16) }
+}
+
+function localDateInputValue(value = new Date()) {
+  return new Date(value.getTime() - value.getTimezoneOffset() * 60_000).toISOString().slice(0, 10)
+}
+
+export function ReservationPage() {
+  const { backend, customer, customerProfile, tables } = useRestaurant()
+  const notify = useToast()
+  const initialTime = useRef(defaultReservationDateTime())
+  const requestId = useRef(globalThis.crypto.randomUUID())
+  const [date, setDate] = useState(initialTime.current.date)
+  const [time, setTime] = useState(initialTime.current.time)
+  const [guestCount, setGuestCount] = useState('2')
+  const [customerName, setCustomerName] = useState(customer.name || customerProfile?.full_name || '')
+  const [availableTables, setAvailableTables] = useState([])
+  const [reservations, setReservations] = useState([])
+  const [selectedTable, setSelectedTable] = useState('')
+  const [availabilityChecked, setAvailabilityChecked] = useState(false)
+  const [loading, setLoading] = useState(false)
+  const [booking, setBooking] = useState(false)
+  const [error, setError] = useState('')
+  const [confirmation, setConfirmation] = useState(null)
+
+  const loadAvailability = useCallback(async () => {
+    if (!backend.configured || !backend.ready || !backend.tableManagementReady || !backend.userId) return
+    const startsAt = new Date(`${date}T${time}:00`)
+    if (Number.isNaN(startsAt.getTime()) || startsAt <= new Date()) {
+      setError('Choose a date and time in the future.')
+      setAvailableTables([])
+      return
+    }
+    setLoading(true)
+    setError('')
+    try {
+      const result = await fetchAvailableRestaurantTables(
+        startsAt.toISOString(),
+        Number(guestCount),
+      )
+      setAvailableTables(result)
+      setSelectedTable((current) => result.some((table) => table.table_id === current) ? current : '')
+      setAvailabilityChecked(true)
+    } catch (availabilityError) {
+      console.error('Could not check restaurant table availability.', availabilityError)
+      setError(availabilityError.message || 'Could not check table availability.')
+    } finally {
+      setLoading(false)
+    }
+  }, [backend.configured, backend.ready, backend.tableManagementReady, backend.userId, date, time, guestCount])
+
+  const loadReservations = useCallback(async () => {
+    if (!backend.configured || !backend.ready || !backend.tableManagementReady || !backend.userId || backend.staffRole) return
+    const result = await fetchCustomerReservations()
+    setReservations(result)
+  }, [backend.configured, backend.ready, backend.tableManagementReady, backend.userId, backend.staffRole])
+
+  useEffect(() => {
+    if (!backend.configured || !backend.ready || !backend.tableManagementReady || !backend.userId || backend.staffRole) return undefined
+    let active = true
+    const refresh = async () => {
+      try {
+        const result = await fetchCustomerReservations()
+        if (active) setReservations(result)
+      } catch (refreshError) {
+        console.error('Could not load your restaurant reservations.', refreshError)
+        if (active) setError(refreshError.message || 'Could not load your reservations.')
+      }
+    }
+    const channel = supabase
+      .channel(`customer-reservations-${backend.userId}`)
+      .on('postgres_changes', {
+        event: '*',
+        schema: 'public',
+        table: 'table_reservations',
+        filter: `customer_id=eq.${backend.userId}`,
+      }, () => {
+        void refresh()
+        if (availabilityChecked) void loadAvailability()
+      })
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'restaurant_tables' }, () => {
+        if (availabilityChecked) void loadAvailability()
+      })
+      .subscribe()
+    void refresh()
+    return () => {
+      active = false
+      void supabase.removeChannel(channel)
+    }
+  }, [backend.configured, backend.ready, backend.tableManagementReady, backend.userId, backend.staffRole, availabilityChecked, loadAvailability])
+
+  async function checkAvailability(event) {
+    event.preventDefault()
+    setAvailabilityChecked(true)
+    await loadAvailability()
+  }
+
+  async function bookTable(event) {
+    event.preventDefault()
+    const table = availableTables.find((item) => item.table_id === selectedTable)
+    if (!table || !customerName.trim()) {
+      setError('Select an available table and enter your name.')
+      return
+    }
+    setBooking(true)
+    setError('')
+    try {
+      const startsAt = new Date(`${date}T${time}:00`).toISOString()
+      const reservation = await createRemoteReservation({
+        tableId: table.table_id,
+        startsAt,
+        guestCount: Number(guestCount),
+        customerName: customerName.trim(),
+        requestId: requestId.current,
+      })
+      if (reservation.status !== 'confirmed') {
+        throw new Error(`This request is already ${reservation.status.replace('_', ' ')}. Check your reservation list for the latest status.`)
+      }
+      requestId.current = globalThis.crypto.randomUUID()
+      setConfirmation({ ...reservation, table_number: table.table_number })
+      setAvailableTables([])
+      setSelectedTable('')
+      setAvailabilityChecked(false)
+      await loadReservations()
+      notify('Your table reservation is confirmed.', 'success')
+    } catch (bookingError) {
+      console.error('Could not create the restaurant reservation.', bookingError)
+      setError(bookingError.message || 'Could not reserve that table. Check availability and try again.')
+      setAvailableTables([])
+    } finally {
+      setBooking(false)
+    }
+  }
+
+  async function cancelReservation(reservationId) {
+    setError('')
+    try {
+      await cancelRemoteReservation(reservationId)
+      await loadReservations()
+      if (availabilityChecked) await loadAvailability()
+      notify('Your reservation has been cancelled.', 'info')
+    } catch (cancelError) {
+      console.error('Could not cancel the restaurant reservation.', cancelError)
+      setError(cancelError.message || 'Could not cancel this reservation.')
+    }
+  }
+
+  const tableName = (tableId) => tables.find((table) => table.databaseId === tableId)?.id || 'Restaurant table'
+
+  useEffect(() => {
+    setCustomerName((current) => current || customer.name || customerProfile?.full_name || '')
+  }, [customer.name, customerProfile?.full_name])
+
+  return (
+    <div className="customer-page reservation-page">
+      <PageHeader eyebrow="PLAN YOUR VISIT" title="Reserve a table" description="Choose your party size and arrival time to see live table availability." />
+      {backend.configured && !backend.ready && <div className="backend-notice" role="status">{backend.error || 'Connecting to the restaurant reservation service…'}</div>}
+      {backend.configured && backend.ready && !backend.tableManagementReady && <div className="backend-notice backend-notice-error" role="alert">Table reservations are not enabled in this Supabase project yet. Apply the table/reservation migration from the setup guide, then reload this page. {backend.tableManagementError}</div>}
+      {backend.configured && !backend.online && <div className="backend-notice backend-notice-error" role="alert">You’re offline. Live availability and bookings are paused.</div>}
+      {!backend.configured && <div className="backend-notice">Reservations require the configured Supabase backend. No demo booking will be created.</div>}
+      {backend.staffRole && <div className="backend-notice">Staff accounts cannot create customer reservations. Sign out and continue with a guest or customer account.</div>}
+
+      <section className="reservation-panel">
+        <form className="reservation-form" onSubmit={checkAvailability}>
+          <label className="field-label" htmlFor="reservation-name">Your name
+            <input id="reservation-name" autoComplete="name" maxLength={120} required value={customerName} onChange={(event) => setCustomerName(event.target.value)} />
+          </label>
+          <label className="field-label" htmlFor="reservation-date"><CalendarDays size={15} /> Date
+            <input id="reservation-date" type="date" min={localDateInputValue()} required value={date} onChange={(event) => { setDate(event.target.value); setAvailabilityChecked(false); setAvailableTables([]) }} />
+          </label>
+          <label className="field-label" htmlFor="reservation-time"><Clock3 size={15} /> Arrival time
+            <input id="reservation-time" type="time" required value={time} onChange={(event) => { setTime(event.target.value); setAvailabilityChecked(false); setAvailableTables([]) }} />
+          </label>
+          <label className="field-label" htmlFor="reservation-guests"><UsersRound size={15} /> Guests
+            <select id="reservation-guests" value={guestCount} onChange={(event) => { setGuestCount(event.target.value); setAvailabilityChecked(false); setAvailableTables([]) }}>
+              {Array.from({ length: 40 }, (_, index) => String(index + 1)).map((value) => <option key={value} value={value}>{value} {value === '1' ? 'guest' : 'guests'}</option>)}
+            </select>
+          </label>
+          <button className="button button-primary" type="submit" disabled={!backend.configured || !backend.ready || !backend.tableManagementReady || !backend.online || loading || backend.staffRole || backend.customerActive === false}>
+            {loading ? 'Checking…' : 'Check availability'} <ArrowRight size={16} />
+          </button>
+        </form>
+        {availabilityChecked && (
+          <form className="reservation-availability" onSubmit={bookTable}>
+            <h2>{availableTables.length ? 'Choose your table' : 'No tables available'}</h2>
+            {availableTables.length ? (
+              <>
+                <div className="reservation-table-options">
+                  {availableTables.map((table) => (
+                    <label className={`reservation-table-option ${selectedTable === table.table_id ? 'selected' : ''}`} key={table.table_id}>
+                      <input type="radio" name="available-table" value={table.table_id} checked={selectedTable === table.table_id} onChange={() => setSelectedTable(table.table_id)} />
+                      <Table2 size={18} /><strong>{table.table_number}</strong><span>{table.capacity} seats</span>
+                    </label>
+                  ))}
+                </div>
+                <button className="button button-primary" type="submit" disabled={!selectedTable || booking || backend.customerActive === false}>
+                  {booking ? 'Booking…' : 'Confirm reservation'} <ArrowRight size={16} />
+                </button>
+              </>
+            ) : <p>Try another time or a smaller party size. Availability is checked again when you book.</p>}
+          </form>
+        )}
+      </section>
+      {error && <div className="backend-notice backend-notice-error" role="alert">{error}</div>}
+      {confirmation && (
+        <section className="reservation-confirmation" role="status">
+          <CheckCircle2 size={22} />
+          <div><strong>Reservation confirmed</strong><p>{confirmation.table_number} · {Number(confirmation.guest_count)} guests · {formatDate(confirmation.starts_at)}</p></div>
+        </section>
+      )}
+      <section className="reservation-list-section">
+        <div className="section-heading-row"><div><span className="eyebrow">YOUR VISITS</span><h2>Your reservations</h2></div></div>
+        {backend.configured && backend.ready && backend.tableManagementReady && !backend.staffRole && reservations.length ? (
+          <div className="customer-order-list">
+            {reservations.map((reservation) => (
+              <article className="customer-order-row" key={reservation.id}>
+                <div className="customer-order-info">
+                  <span className="eyebrow">{tableName(reservation.table_id)} · {Number(reservation.guest_count)} guests</span>
+                  <h2>{formatDate(reservation.starts_at)}</h2>
+                  <p>{reservation.status === 'confirmed' ? 'Confirmed — please arrive around your reservation time.' : `Reservation ${reservation.status.replace('_', ' ')}.`}</p>
+                </div>
+                <div className="customer-order-total"><StatusBadge status={reservation.status.replace('_', ' ')} /></div>
+                {reservation.status === 'confirmed' && new Date(reservation.starts_at) > new Date() && (
+                  <button className="button button-secondary" type="button" onClick={() => void cancelReservation(reservation.id)}>Cancel reservation</button>
+                )}
+              </article>
+            ))}
+          </div>
+        ) : backend.configured && backend.ready && backend.tableManagementReady && !backend.staffRole ? (
+          <EmptyState icon={CalendarDays} title="No reservations yet" description="Your confirmed bookings and check-in status will appear here." />
+        ) : null}
+      </section>
     </div>
   )
 }

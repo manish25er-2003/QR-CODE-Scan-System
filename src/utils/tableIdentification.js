@@ -23,6 +23,7 @@ export function isTableActive(table) {
     && availability !== 'unavailable'
     && status !== 'disabled'
     && status !== 'unavailable'
+    && status !== 'cleaning'
 }
 
 export function findActiveTable(tables, tableId) {

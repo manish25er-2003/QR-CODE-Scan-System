@@ -837,7 +837,7 @@ export function AdminBillingPage() {
 }
 
 export function AdminReportsPage() {
-  const { orders, menu } = useRestaurant()
+  const { orders, menu, backend } = useRestaurant()
   const [period, setPeriod] = useState('day')
   const reportRows = useMemo(() => {
     const dayCount = period === 'day' ? 1 : period === 'month' ? 30 : 7
@@ -898,7 +898,7 @@ export function AdminReportsPage() {
   return (
     <div className="admin-page">
       <PageHeader eyebrow="A CLEAR LOOK AT SERVICE" title="Today's Sales" description={`A quick snapshot of revenue and guest favourites for ${period === 'day' ? 'today' : period === 'month' ? 'this month' : 'this week'}.`} action={<select className="filter-select" aria-label="Report period" value={period} onChange={(event) => setPeriod(event.target.value)}><option value="day">Today</option><option value="week">This week</option><option value="month">This month</option></select>} />
-      <div className="report-kpi-grid"><article><span>Revenue {periodLabel}</span><strong>{formatCurrency(revenueTotal)}</strong><small><ArrowUp size={13} /> From recorded orders</small></article><article><span>Orders {periodLabel}</span><strong>{orderTotal}</strong><small>Includes demo and new orders</small></article><article><span>Average order value</span><strong>{formatCurrency(orderTotal ? revenueTotal / orderTotal : 0)}</strong><small>Subtotal, tax &amp; service</small></article><article><span>Best day</span><strong>{reportRows.reduce((best, day) => day.revenue > best.revenue ? day : best, { label: '—', revenue: 0 }).label}</strong><small>By recorded revenue</small></article></div>
+      <div className="report-kpi-grid"><article><span>Revenue {periodLabel}</span><strong>{formatCurrency(revenueTotal)}</strong><small><ArrowUp size={13} /> From recorded orders</small></article><article><span>Orders {periodLabel}</span><strong>{orderTotal}</strong><small>{backend.configured ? 'Recorded guest orders' : 'Includes sample and new orders'}</small></article><article><span>Average order value</span><strong>{formatCurrency(orderTotal ? revenueTotal / orderTotal : 0)}</strong><small>Subtotal, tax &amp; service</small></article><article><span>Best day</span><strong>{reportRows.reduce((best, day) => day.revenue > best.revenue ? day : best, { label: '—', revenue: 0 }).label}</strong><small>By recorded revenue</small></article></div>
       <div className="reports-chart-grid">
         <article className="admin-card report-revenue-card"><div className="card-heading"><div><span className="eyebrow">DAILY PERFORMANCE</span><h2>Revenue by day</h2></div></div><div className="chart-wrap report-chart"><ResponsiveContainer width="100%" height="100%"><BarChart data={reportRows} margin={{ top: 10, right: 12, left: -12, bottom: 0 }}><CartesianGrid stroke="#edf0f3" strokeDasharray="3 5" vertical={false} /><XAxis dataKey="label" tickLine={false} axisLine={false} tick={{ fill: '#8a94a5', fontSize: 13 }} /><YAxis tickLine={false} axisLine={false} tick={{ fill: '#8a94a5', fontSize: 12 }} tickFormatter={formatCompactCurrency} /><Tooltip formatter={(value) => [formatCurrency(value), 'Revenue']} contentStyle={{ borderRadius: 10, border: '1px solid #e8edf2' }} /><Bar dataKey="revenue" fill="#e58b45" radius={[5, 5, 0, 0]} maxBarSize={34} /></BarChart></ResponsiveContainer></div></article>
         <article className="admin-card category-sales-card"><div className="card-heading"><div><span className="eyebrow">MENU MIX</span><h2>Category sales</h2></div></div><div className="category-chart-wrap"><ResponsiveContainer width="100%" height="100%"><PieChart><Pie data={categorySales} dataKey="value" nameKey="name" innerRadius={56} outerRadius={78} paddingAngle={3} stroke="none">{categorySales.map((item, index) => <Cell key={item.name} fill={['#e58b45', '#4b8f77', '#7393b3', '#d2ab67', '#a88dba', '#d77768', '#8fa5a3'][index % 7]} />)}</Pie><Tooltip formatter={(value) => formatCurrency(value)} /></PieChart></ResponsiveContainer></div><div className="category-legend">{categorySales.map((item, index) => <span key={item.name}><i style={{ backgroundColor: ['#e58b45', '#4b8f77', '#7393b3', '#d2ab67', '#a88dba', '#d77768', '#8fa5a3'][index % 7] }} />{item.name}<b>{formatCurrency(item.value)}</b></span>)}</div></article>
@@ -937,12 +937,12 @@ export function AdminReportsPage() {
 }
 
 export function AdminReportsCenterPage() {
-  const { orders, menu } = useRestaurant()
+  const { orders, menu, backend } = useRestaurant()
   const [period, setPeriod] = useState('thisMonth')
   const range = useMemo(() => getPresetDateRange(period), [period])
   const allOrders = useMemo(
-    () => deduplicateOrders([...orders, ...historicalSalesOrders]),
-    [orders],
+    () => deduplicateOrders(backend.configured ? orders : [...orders, ...historicalSalesOrders]),
+    [orders, backend.configured],
   )
   const reportOrders = useMemo(
     () => getEligibleOrders(allOrders, range),

@@ -12,6 +12,8 @@ const tables = [
   { id: 'TABLE-03', availability: 'unavailable' },
   { id: 'TABLE-04', occupied: true },
   { id: 'TABLE-05', status: 'Disabled' },
+  { id: 'TABLE-06', status: 'reserved' },
+  { id: 'TABLE-07', status: 'cleaning' },
 ]
 
 test('parses the existing web and native QR URL formats', () => {
@@ -31,6 +33,8 @@ test('rejects unknown and explicitly inactive tables but permits occupied tables
   assert.equal(findActiveTable(tables, 'TABLE-02'), null)
   assert.equal(findActiveTable(tables, 'TABLE-03'), null)
   assert.equal(findActiveTable(tables, 'TABLE-04')?.id, 'TABLE-04')
+  assert.equal(findActiveTable(tables, 'TABLE-06')?.id, 'TABLE-06')
+  assert.equal(findActiveTable(tables, 'TABLE-07'), null)
   assert.equal(findActiveTable(tables, 'TABLE-05'), null)
   assert.equal(findTableRecord(tables, 'TABLE-02')?.id, 'TABLE-02')
 })

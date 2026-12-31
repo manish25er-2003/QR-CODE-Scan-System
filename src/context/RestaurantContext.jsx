@@ -14,6 +14,7 @@ import {
   fetchCustomerProfile,
   fetchMessageSummaries,
   fetchOrders,
+  fetchRestaurantTables,
   insertOrderMessage,
   markRemoteMessagesRead,
   recordRemotePayment,
@@ -89,6 +90,7 @@ export function RestaurantProvider({ children }) {
   const [state, setState] = useState(readState)
   const [storageError, setStorageError] = useState('')
   const [remoteOrders, setRemoteOrders] = useState([])
+  const [remoteTables, setRemoteTables] = useState(initialTables)
   const [remoteMenu, setRemoteMenu] = useState(initialMenu)
   const [remoteRestaurantProfile, setRemoteRestaurantProfile] = useState(initialRestaurantProfile)
   const [authUser, setAuthUser] = useState(null)
@@ -100,12 +102,33 @@ export function RestaurantProvider({ children }) {
     ready: !supabaseConfigured,
     online: navigator.onLine,
     error: supabaseConfigurationError,
+    tableManagementReady: false,
+    tableManagementError: '',
   })
 
   const refreshRemoteOrders = useCallback(async () => {
     const orders = await fetchOrders()
     setRemoteOrders(orders)
     return orders
+  }, [])
+  const refreshRemoteTables = useCallback(async () => {
+    try {
+      const tables = await fetchRestaurantTables()
+      setRemoteTables(tables)
+      setBackend((current) => ({
+        ...current,
+        tableManagementReady: true,
+        tableManagementError: '',
+      }))
+      return tables
+    } catch (error) {
+      setBackend((current) => ({
+        ...current,
+        tableManagementReady: false,
+        tableManagementError: error.message || 'Could not load restaurant tables.',
+      }))
+      throw error
+    }
   }, [])
 
   useEffect(() => {
@@ -130,7 +153,14 @@ export function RestaurantProvider({ children }) {
       if (event === 'SIGNED_OUT') {
         setStaffRole(null)
         setRemoteOrders([])
-        setBackend((current) => ({ ...current, loading: true, ready: false }))
+        setRemoteTables(initialTables)
+        setBackend((current) => ({
+          ...current,
+          loading: true,
+          ready: false,
+          tableManagementReady: false,
+          tableManagementError: '',
+        }))
       }
     })
 
@@ -179,6 +209,7 @@ export function RestaurantProvider({ children }) {
           console.error('Could not refresh restaurant orders after a live update.', error)
           if (active) setBackend((current) => ({ ...current, error: error.message }))
         })
+
       })
       .on('postgres_changes', { event: '*', schema: 'public', table: 'restaurant_menu_items' }, () => {
         void fetchRestaurantMenu().then((menu) => {
@@ -241,6 +272,11 @@ export function RestaurantProvider({ children }) {
         setRemoteRestaurantProfile(restaurantProfile)
         setRemoteCustomerProfile(customerProfile)
         setBackend((current) => ({ ...current, loading: false, ready: true, error: '' }))
+        try {
+          await refreshRemoteTables()
+        } catch (tableError) {
+          console.error('Table reservations are unavailable until their database migration is applied.', tableError)
+        }
       } catch (error) {
         console.error('Could not load shared restaurant orders.', error)
         if (active) {
@@ -259,7 +295,44 @@ export function RestaurantProvider({ children }) {
       active = false
       void supabase.removeChannel(channel)
     }
-  }, [authUser?.id, refreshRemoteOrders])
+  }, [authUser?.id, refreshRemoteOrders, refreshRemoteTables])
+
+  useEffect(() => {
+    if (!supabaseConfigured || !authUser?.id || !backend.tableManagementReady) return undefined
+    let active = true
+    const channel = supabase
+      .channel(`restaurant-tables-${authUser.id}`)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'restaurant_tables' }, () => {
+        void refreshRemoteTables().catch((error) => {
+          console.error('Could not refresh restaurant tables after a live update.', error)
+        })
+      })
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'table_reservations' }, () => {
+        void refreshRemoteTables().catch((error) => {
+          console.error('Could not refresh restaurant tables after a reservation update.', error)
+        })
+      })
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'table_sessions' }, () => {
+        void refreshRemoteTables().catch((error) => {
+          console.error('Could not refresh restaurant tables after a session update.', error)
+        })
+      })
+      .subscribe((status, error) => {
+        if (!active) return
+        if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT') {
+          setBackend((current) => ({
+            ...current,
+            tableManagementError: error?.message || 'Live table updates are disconnected. Reload to refresh.',
+          }))
+        } else if (status === 'SUBSCRIBED') {
+          setBackend((current) => ({ ...current, tableManagementError: '' }))
+        }
+      })
+    return () => {
+      active = false
+      void supabase.removeChannel(channel)
+    }
+  }, [authUser?.id, backend.tableManagementReady, refreshRemoteTables])
 
   useEffect(() => {
     try {
@@ -386,7 +459,8 @@ export function RestaurantProvider({ children }) {
       },
       async placeOrder() {
         if (!state.cart.length || !state.customer.name.trim()) return null
-        if (!state.customer.tableVerified || !findActiveTable(state.tables, state.customer.tableId)) {
+        const activeTables = supabaseConfigured ? remoteTables : state.tables
+        if (!state.customer.tableVerified || !findActiveTable(activeTables, state.customer.tableId)) {
           throw new Error('Your table could not be verified. Please identify an active table before placing an order.')
         }
 
@@ -578,6 +652,10 @@ export function RestaurantProvider({ children }) {
         if (!supabaseConfigured) return state.orders
         return refreshRemoteOrders()
       },
+      async refreshTables() {
+        if (!supabaseConfigured) return state.tables
+        return refreshRemoteTables()
+      },
       async markOrderPaid(orderId) {
         if (supabaseConfigured) {
           await recordRemotePayment(orderId)
@@ -643,11 +721,12 @@ export function RestaurantProvider({ children }) {
         }))
       },
     }),
-    [state, authUser, staffRole, refreshRemoteOrders],
+    [state, remoteTables, authUser, staffRole, refreshRemoteOrders],
   )
 
   const value = useMemo(() => ({
     ...state,
+    tables: supabaseConfigured ? remoteTables : state.tables,
     orders: supabaseConfigured ? remoteOrders : state.orders,
     menu: supabaseConfigured ? remoteMenu : state.menu,
     restaurantProfile: supabaseConfigured ? remoteRestaurantProfile : state.restaurantProfile,
@@ -662,7 +741,7 @@ export function RestaurantProvider({ children }) {
       customerActive: remoteCustomerProfile?.is_active ?? true,
     },
     actions,
-  }), [state, remoteOrders, remoteMenu, remoteRestaurantProfile, remoteCustomerProfile, staffRole, authUser?.id, authUser?.is_anonymous, backend, actions])
+  }), [state, remoteOrders, remoteTables, remoteMenu, remoteRestaurantProfile, remoteCustomerProfile, staffRole, authUser?.id, authUser?.is_anonymous, backend, actions])
   return (
     <RestaurantContext.Provider value={value}>
       {children}

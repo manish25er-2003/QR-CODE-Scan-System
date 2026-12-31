@@ -7,7 +7,7 @@
     "dev": "vite",
     "build": "vite build",
     "lint": "oxlint",
-    "test": "node --test src/utils/tableIdentification.test.js",
+    "test": "node --test src/utils/*.test.js",
     "preview": "vite preview",
     "cap:add:android": "cap add android",
     "cap:sync": "npm run build && cap sync",

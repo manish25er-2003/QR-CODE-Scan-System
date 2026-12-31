@@ -56,6 +56,136 @@ export function mapRemoteOrder(row) {
   }
 }
 
+export function mapRemoteTable(row) {
+  return {
+    databaseId: row.id,
+    id: row.table_number,
+    capacity: Number(row.capacity),
+    status: row.status,
+  }
+}
+
+export async function fetchRestaurantTables() {
+  const { data, error } = await supabase
+    .from('restaurant_tables')
+    .select('id, table_number, capacity, status')
+    .order('table_number')
+  throwIfError(error)
+  return (data || []).map(mapRemoteTable)
+}
+
+export async function fetchRestaurantTableBoard() {
+  const { data, error } = await supabase.rpc('list_restaurant_table_board')
+  throwIfError(error)
+  return data || []
+}
+
+export async function fetchRestaurantReservations() {
+  const { data, error } = await supabase.rpc('list_restaurant_reservations')
+  throwIfError(error)
+  return data || []
+}
+
+export async function fetchCustomerReservations() {
+  const { data, error } = await supabase
+    .from('table_reservations')
+    .select('id, table_id, customer_id, customer_name, guest_count, starts_at, ends_at, status, created_at')
+    .order('starts_at', { ascending: false })
+  throwIfError(error)
+  return data || []
+}
+
+export async function fetchAvailableRestaurantTables(startsAt, guestCount, durationMinutes = 90) {
+  const { data, error } = await supabase.rpc('get_available_restaurant_tables', {
+    p_starts_at: startsAt,
+    p_guest_count: guestCount,
+    p_duration_minutes: durationMinutes,
+  })
+  throwIfError(error)
+  return data || []
+}
+
+export async function createRemoteReservation({
+  tableId,
+  startsAt,
+  guestCount,
+  customerName,
+  requestId = globalThis.crypto.randomUUID(),
+  durationMinutes = 90,
+}) {
+  const { data, error } = await supabase.rpc('create_table_reservation', {
+    p_table_id: tableId,
+    p_starts_at: startsAt,
+    p_guest_count: guestCount,
+    p_customer_name: customerName,
+    p_request_id: requestId,
+    p_duration_minutes: durationMinutes,
+  })
+  throwIfError(error)
+  return data
+}
+
+export async function cancelRemoteReservation(reservationId) {
+  const { data, error } = await supabase.rpc('cancel_table_reservation', {
+    p_reservation_id: reservationId,
+  })
+  throwIfError(error)
+  return data
+}
+
+export async function assignRemoteReservation(reservationId, tableId) {
+  const { data, error } = await supabase.rpc('assign_table_reservation', {
+    p_reservation_id: reservationId,
+    p_table_id: tableId,
+  })
+  throwIfError(error)
+  return data
+}
+
+export async function checkInRemoteReservation(reservationId) {
+  const { data, error } = await supabase.rpc('check_in_table_reservation', {
+    p_reservation_id: reservationId,
+  })
+  throwIfError(error)
+  return data
+}
+
+export async function releaseRemoteTableSession(sessionId) {
+  const { data, error } = await supabase.rpc('release_table_session', {
+    p_session_id: sessionId,
+  })
+  throwIfError(error)
+  return data
+}
+
+export async function setRemoteTableStatus(tableId, status) {
+  const { data, error } = await supabase.rpc('set_restaurant_table_status', {
+    p_table_id: tableId,
+    p_status: status,
+  })
+  throwIfError(error)
+  return data
+}
+
+export async function createRemoteTable(tableNumber, capacity) {
+  const { data, error } = await supabase.rpc('create_restaurant_table', {
+    p_table_number: tableNumber,
+    p_capacity: capacity,
+  })
+  throwIfError(error)
+  return data
+}
+
+export async function updateRemoteTable(tableId, tableNumber, capacity) {
+  const { data, error } = await supabase.rpc('update_restaurant_table', {
+    p_table_id: tableId,
+    p_table_number: tableNumber,
+    p_capacity: capacity,
+  })
+  throwIfError(error)
+  return data
+}
+
 export function mapRemoteMenuItem(row) {
   const fallback = initialMenu.find((item) => item.id === row.id)
   return {

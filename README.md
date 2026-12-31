@@ -40,6 +40,7 @@ The app remains usable as a clearly labelled, browser-local demo when no Supabas
    - [`20261204000100_orders_and_chat.sql`](./supabase/migrations/20261204000100_orders_and_chat.sql) creates the order/chat tables, indexes, policies, role-checked RPCs, price catalog seed, and Realtime publication entries.
    - [`20261204000200_admin_menu_settings.sql`](./supabase/migrations/20261204000200_admin_menu_settings.sql) adds secure admin editing for the existing menu and restaurant profile, including per-dish add-ons and preparation-time fields.
    - [`20261204000300_customer_management.sql`](./supabase/migrations/20261204000300_customer_management.sql) adds customer profiles, staff-only activity/audit views, account-status enforcement, event triggers, and protected customer activity logging.
+   - [`20261231000100_table_reservations.sql`](./supabase/migrations/20261231000100_table_reservations.sql) adds persistent tables, reservations, dining sessions, table/order validation, concurrency-safe booking and staff RPCs, and the required Realtime publication entries. Apply it only after the three existing migrations; it does not replace or duplicate them.
 4. Copy `.env.example` to `.env.local` and set values from **Project Settings → API**:
 
    ```dotenv
@@ -58,19 +59,29 @@ The app remains usable as a clearly labelled, browser-local demo when no Supabas
    on conflict (user_id) do update set role = excluded.role;
    ```
 
-   Allowed roles are `admin`, `kitchen`, and `reception`. `admin`/`kitchen` can advance order status; any staff role can cancel; `admin`/`reception` can record the demo payment status. Staff membership is not writable through the app.
+   Allowed roles are `admin`, `kitchen`, and `reception`. `admin`/`kitchen` can advance order status; any staff role can cancel; `admin`/`reception` can record the demo payment status, assign/check in reservations, release tables, and mark cleaning/available. Only `admin` can add or edit tables. Staff membership is not writable through the app.
 6. In **Authentication → Providers**, enable email/password sign-in if you want customers to create persistent accounts. Anonymous sign-ins must remain enabled for guest ordering. Configure email confirmation and redirect URLs to match the deployed site if you require verified addresses.
-7. Run `npm run dev`. Guests can continue to order without registering. From the customer profile button, they can create an email/password account or sign in on another device; registration converts the current anonymous session so its order history stays linked to the same customer ID. Staff sign in at `/admin/login`; `/admin/customers` lists customer accounts and guests tied to orders, with `/admin/customers/:customerId` for their profile, payments, actual activity, and order conversations.
+7. Guests can continue to order without registering. From the customer profile button, they can create an email/password account or sign in on another device; registration converts the current anonymous session so its order history stays linked to the same customer ID. Staff sign in at `/admin/login`; `/admin/customers` lists customer accounts and guests tied to orders, with `/admin/customers/:customerId` for their profile, payments, actual activity, and order conversations.
+
+8. Apply the new table/reservation migration before deploying a frontend build that uses it. In a dashboard-only setup, open **SQL Editor**, paste and run the complete `20261231000100_table_reservations.sql` migration after the first three migrations, and verify that `restaurant_tables`, `table_reservations`, and `table_sessions` appear under **Table Editor**. The migration adds those tables only if absent, seeds the existing eight demo tables only when their table numbers do not already exist, updates the old eight-table order-ID restriction, registers the three tables with the `supabase_realtime` publication, and requests a PostgREST schema reload. No service-role key is needed by the frontend.
+
+9. Only after migration and staff-role setup, run `npm run dev` locally or deploy/rebuild the frontend with the public Supabase environment variables configured.
+
+### Reservations and table operations
+
+The customer route `/reservations` checks current availability in PostgreSQL, supports party sizes of 1–40, and books a selected table for a 90-minute slot. The database is authoritative: booking operations lock the selected table and check for overlapping confirmed bookings and open dining sessions in the same transaction. Customers can view their own bookings and cancel future confirmed bookings. Staff see the live table board at `/admin/tables`, can check in or reassign reservations, release sessions after active orders are completed/cancelled, and move tables between available and cleaning. Admins can add tables and edit table numbers/capacities. Reservations can be made up to 180 days ahead; staff check-in opens 30 minutes before the reservation and ends when the reservation expires.
+
+The app currently models **one restaurant per Supabase project**: its profile, menu, staff, and customer data are shared within that project, and the existing schema has no `restaurant_id` tenant key. For separate businesses, use a separate Supabase project and frontend configuration per restaurant. Do not place multiple independent restaurants in one shared project expecting tenant isolation; that architecture is not implemented.
 
 The `restaurant_menu_items` catalog is the trusted source for order prices. In Supabase mode, restaurant administrators can manage menu items and restaurant details from the existing admin pages; the database enforces admin-only writes. Item names, options, unit prices, and totals are snapshotted on each order. Tax (8%), service (5%), large-size (+₹3), and the dish's listed add-ons are calculated/validated by the database function.
 
 The application now formats currency as INR (`en-IN`) but intentionally retains all existing numeric amounts, including sample prices, order history, tax, and add-on amounts. This is a display change, not an exchange-rate conversion. Review and update menu prices in the Food menu before accepting real INR transactions.
 
-Orders, messages, customer profiles, customer activity, and admin audit records are protected by Row Level Security. Guest sessions can only read their own orders; registered customers retain the same customer ID when the anonymous session is converted to email/password. Staff roles are resolved from `restaurant_staff` in the database. Only admin/reception staff can edit a customer's name/phone or activate/deactivate an account; email remains managed by customer authentication. These admin changes are audited with the staff ID and previous/new values. Inactive accounts cannot read their orders, send messages, or place new orders. Clients cannot directly update order statuses or delete orders. Kitchen transitions and payment-status marking go through role-checked RPCs. Message history remains scoped to its order.
+Orders, messages, customer profiles, customer activity, admin audit records, reservations, and table sessions are protected by Row Level Security. Guest sessions can only read their own orders and reservations; registered customers retain the same customer ID when the anonymous session is converted to email/password. Staff roles are resolved from `restaurant_staff` in the database. Only admin/reception staff can edit a customer's name/phone or activate/deactivate an account; email remains managed by customer authentication. These admin changes are audited with the staff ID and previous/new values. Inactive accounts cannot read their orders, send messages, or place new orders or reservations. Clients cannot directly update order statuses or delete orders. Kitchen transitions, table assignment, check-in, release, status, and payment-status changes go through role-checked RPCs. Order prices and totals are calculated from the server-side menu catalog.
 
 Customer activity is stored only when Supabase is configured and reflects application events (menu opened, item viewed/added/removed, quantity updated, checkout started, order placed/status changed, payment recorded, tracking opened, and customer message sent). Activity records do not contain passwords, tokens, payment-card information, or free-form notes. Older activity is not backfilled, and local demo mode does not claim persistent activity. The activity timeline and audit history are staff-only; customers cannot query another customer's records.
 
-For an end-to-end test, open a guest browser profile and a separate staff browser profile. Place an order as the guest, sign in as staff in the other profile, advance the order in Kitchen Display, and verify the customer tracking page updates. Open the order chat on both sides and send replies in each direction. A third fresh guest profile should not be able to access the first guest's order by guessing its ID. No production Supabase credentials are checked into this repository.
+For an end-to-end test, open a guest browser profile and a separate staff browser profile. After applying all migrations and enabling Anonymous Sign-Ins, create a reservation as the guest, confirm an overlapping booking from a second guest is rejected, check in from reception, place an order at that table, advance the order from Kitchen Display, mark it served, and release the table from reception. Verify the customer reservation/order pages and staff table board update in both browser profiles. A third fresh guest profile should not be able to access the first guest's order or reservation by guessing its ID. This workflow has **not been live-tested against a Supabase project** in this repository environment; migration application, role provisioning, realtime delivery, and the end-to-end flow must be verified in the target project before real use. No production Supabase credentials are checked into this repository.
 
 ## Android development
 
@@ -128,7 +139,7 @@ The release APK is written to `android/app/build/outputs/apk/release/app-release
 
 ## Table QR codes and Android links
 
-Web QR codes continue to use the table URL format `/?table=TABLE-01` through `/?table=TABLE-08`. Guests arriving without a table link enter their name, then scan a table QR code or enter its registered ID; a valid table link skips the extra identification step after the name. Camera scanning requires HTTPS and manual entry remains available if camera access is unavailable. For Android builds, set `VITE_PUBLIC_URL` to the deployed website origin before building if QR codes should open the public website:
+Web QR codes use the table URL format `/?table=TABLE-01` (the default seed has TABLE-01 through TABLE-08; admins can add further registered table numbers). Guests arriving without a table link enter their name, then scan a table QR code or enter its registered ID; a valid table link skips the extra identification step after the name. Tables marked cleaning cannot be selected. Camera scanning requires HTTPS and manual entry remains available if camera access is unavailable. For Android builds, set `VITE_PUBLIC_URL` to the deployed website origin before building if QR codes should open the public website:
 
 ```sh
 VITE_PUBLIC_URL=https://your-domain.example npm run android:apk:debug
@@ -151,7 +162,7 @@ npx cap sync android
 ## Routes
 
 - Guest menu: `/` (optionally use `/?table=TABLE-01` through `/?table=TABLE-08`)
-- Menu, cart, and order history: `/menu`, `/cart`, `/orders`
+- Menu, cart, order history, and reservations: `/menu`, `/cart`, `/orders`, `/reservations`
 - Order progress and receipt: `/order-tracking`, `/bill/:orderId`
 - Admin sign-in: `/admin/login`
 - Admin dashboard: `/admin/dashboard`
@@ -166,6 +177,6 @@ With Supabase configured, staff sign-in requires a Supabase Auth account assigne
 
 ## Demo data and limitations
 
-Without Supabase, menu, restaurant profile, guest, table, cart, sample orders, and payment-status changes remain in localStorage on the current browser and do not synchronize across devices. With Supabase configured, menu items, restaurant details, placed orders, status history, and chat messages are stored in the shared database; the customer session must be available to read its own orders. Payment status is only a staff-recorded demo marker and does not connect to a payment processor. Use Settings to restore this browser's local sample data.
+Without Supabase, menu, restaurant profile, guest, table, cart, sample orders, and payment-status changes remain in localStorage on the current browser and do not synchronize across devices. Historical sales sample data is included in reports in demo mode only; reports use database orders only when Supabase is configured. Reservations and live table management do not create local demo bookings and require the migration above. With Supabase configured, menu items, restaurant details, placed orders, reservations, status history, and chat messages are stored in the shared database; the customer session must remain available to read its own orders and reservations. Payment status is only a staff-recorded marker and does not connect to a payment processor. Use Settings to restore this browser's local sample data.
 
 Food photography loads from Unsplash and requires an internet connection. PWA standalone installation and Android packaging do not add offline ordering or offline message queuing.

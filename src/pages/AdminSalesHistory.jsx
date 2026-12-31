@@ -30,6 +30,7 @@ import {
 import { useRestaurant } from '../context/RestaurantContext.jsx'
 import { FoodImage, formatCompactCurrency, formatCurrency, formatDate, Modal, RestaurantLogo, StatusBadge, useToast } from '../components/common.jsx'
 import { historicalSalesOrders } from '../data/historicalSalesData.js'
+import { csvCell } from '../utils/csv.js'
 import {
   createDateRange,
   deduplicateOrders,
@@ -115,12 +116,6 @@ function Pagination({ page, pageCount, onChange, label }) {
       </div>
     </div>
   )
-}
-
-function csvCell(value) {
-  let text = String(value ?? '')
-  if (/^[=+\-@]/.test(text)) text = `'${text}`
-  return `"${text.replaceAll('"', '""')}"`
 }
 
 function downloadReportCsv({
@@ -227,7 +222,7 @@ function OrderDetail({ order }) {
 }
 
 export default function AdminSalesHistoryPage() {
-  const { orders, menu, restaurantProfile } = useRestaurant()
+  const { orders, menu, restaurantProfile, tables, backend } = useRestaurant()
   const notify = useToast()
   const [preset, setPreset] = useState('thisMonth')
   const [range, setRange] = useState(() => getPresetDateRange('thisMonth'))
@@ -252,8 +247,8 @@ export default function AdminSalesHistoryPage() {
   const orderPageSize = 15
 
   const allOrders = useMemo(
-    () => deduplicateOrders([...orders, ...historicalSalesOrders]),
-    [orders],
+    () => deduplicateOrders(backend.configured ? orders : [...orders, ...historicalSalesOrders]),
+    [orders, backend.configured],
   )
   const periodOrders = useMemo(
     () => getEligibleOrders(allOrders, range),
@@ -695,7 +690,7 @@ export default function AdminSalesHistoryPage() {
         <div className="history-order-filters">
           <label className="admin-search"><Search size={16} /><input value={orderSearch} onChange={(event) => { setOrderSearch(event.target.value); setOrderPage(1) }} placeholder="Search order ID or dish..." aria-label="Search orders by ID or dish" /></label>
           <label className="admin-search"><Search size={16} /><input value={customerSearch} onChange={(event) => { setCustomerSearch(event.target.value); setOrderPage(1) }} placeholder="Search customer..." aria-label="Search orders by customer" /></label>
-          <select className="filter-select" value={tableFilter} onChange={(event) => { setTableFilter(event.target.value); setOrderPage(1) }} aria-label="Filter order table"><option>All tables</option>{Array.from({ length: 8 }, (_, index) => `TABLE-${String(index + 1).padStart(2, '0')}`).map((table) => <option key={table}>{table}</option>)}</select>
+          <select className="filter-select" value={tableFilter} onChange={(event) => { setTableFilter(event.target.value); setOrderPage(1) }} aria-label="Filter order table"><option>All tables</option>{tables.map((table) => <option key={table.id}>{table.id}</option>)}</select>
           <select className="filter-select" value={paymentFilter} onChange={(event) => { setPaymentFilter(event.target.value); setOrderPage(1) }} aria-label="Filter order payments"><option>All payments</option><option>Paid</option><option>Unpaid</option><option>Refunded</option></select>
           <select className="filter-select" value={statusFilter} onChange={(event) => { setStatusFilter(event.target.value); setOrderPage(1) }} aria-label="Filter order status"><option>All statuses</option>{orderStatuses.map((status) => <option key={status}>{status}</option>)}</select>
         </div>
