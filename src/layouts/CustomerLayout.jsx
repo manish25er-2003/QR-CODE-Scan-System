@@ -153,7 +153,7 @@ function WelcomeGate({
       setName(trimmedName)
       setNameSaved(true)
       if (qrTableId) {
-        onContinue(trimmedName, qrTableId)
+        await onContinue(trimmedName, qrTableId)
         return
       }
       setStep('returning')
@@ -179,14 +179,19 @@ function WelcomeGate({
     setStep('confirmation')
   }
 
-  function confirmTable() {
+  async function confirmTable() {
     const table = findActiveTable(tables, identifiedTable?.id)
     if (!table) {
       setTableError(getTableUnavailableMessage(tables, identifiedTable?.id))
       setStep('table')
       return
     }
-    onContinue(name, table.id, orderingFromWelcome)
+    try {
+      await onContinue(name, table.id, orderingFromWelcome)
+    } catch (confirmError) {
+      setTableError(confirmError.message || 'Could not start this table session.')
+      setStep('table')
+    }
   }
 
   return (
@@ -601,6 +606,15 @@ export default function CustomerLayout() {
     && (!hasCustomerProfile || ['/', '/menu', '/cart'].includes(location.pathname))
 
   useEffect(() => {
+    function handleTableSessionEnded() {
+      notify('Your visit has been checked out. Thank you for dining with us.', 'info')
+      navigate('/', { replace: true })
+    }
+    window.addEventListener('restaurant-table-session-ended', handleTableSessionEnded)
+    return () => window.removeEventListener('restaurant-table-session-ended', handleTableSessionEnded)
+  }, [navigate, notify])
+
+  useEffect(() => {
     if (!requestedTable) {
       processedTableRouteRef.current = ''
       return
@@ -615,12 +629,23 @@ export default function CustomerLayout() {
     }
 
     if (customer.tableVerified && customer.tableId === requestedActiveTable.id) return
+    if (backend.configured) {
+      const name = customerProfile?.full_name || customer.name
+      if (!name) return
+      void actions.startTableSession({
+        tableNumber: requestedActiveTable.id,
+        customerName: name,
+      }).catch((error) => {
+        notify(error.message || 'Could not start this table session.', 'error')
+      })
+      return
+    }
     actions.setCustomer({
-      name: '',
+      name: customer.name,
       tableId: requestedActiveTable.id,
       tableVerified: true,
     })
-  }, [requestedTable, requestedActiveTable, tableRouteKey, customer, actions])
+  }, [requestedTable, requestedActiveTable, tableRouteKey, customer, customerProfile, backend.configured, actions, notify])
 
   function search(event) {
     event.preventDefault()
@@ -628,11 +653,19 @@ export default function CustomerLayout() {
     setMobileSearchOpen(false)
   }
 
-  function continueToMenu(name, verifiedTableId, goToMenu = false) {
+  async function continueToMenu(name, verifiedTableId, goToMenu = false) {
     const table = findActiveTable(tables, verifiedTableId)
     if (!table) return
 
-    actions.setCustomer({ name, tableId: table.id, tableVerified: true })
+    if (backend.configured) {
+      await actions.saveCustomerName(name)
+      await actions.startTableSession({
+        tableNumber: table.id,
+        customerName: name,
+      })
+    } else {
+      actions.setCustomer({ name, tableId: table.id, tableVerified: true })
+    }
     if (goToMenu) navigate('/menu')
     if (requestedTable && !requestedActiveTable) {
       const searchParams = new URLSearchParams(location.search)

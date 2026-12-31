@@ -364,9 +364,165 @@ begin
 end;
 $$;
 
+create or replace function public.start_customer_table_session(
+  p_table_number text,
+  p_customer_name text,
+  p_guest_count integer default 1
+)
+returns public.table_sessions
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_customer_id uuid := auth.uid();
+  v_role text := public.get_restaurant_staff_role();
+  v_table public.restaurant_tables%rowtype;
+  v_reservation public.table_reservations%rowtype;
+  v_session public.table_sessions%rowtype;
+begin
+  if v_customer_id is null or v_role is not null then
+    raise exception 'Customer sign-in is required to start a table session.' using errcode = '42501';
+  end if;
+  if not public.is_active_restaurant_customer(v_customer_id) then
+    raise exception 'This customer account is inactive.' using errcode = '42501';
+  end if;
+  if p_table_number is null
+    or p_table_number !~ '^TABLE-[A-Z0-9-]{1,24}$'
+    or p_guest_count not between 1 and 40
+    or length(btrim(coalesce(p_customer_name, ''))) not between 2 and 120
+    or coalesce(p_customer_name, '') ~ '[[:cntrl:]]'
+  then
+    raise exception 'Enter a valid table number, name, and party size.' using errcode = '22023';
+  end if;
+
+  perform public.save_customer_name(p_customer_name);
+
+  select table_row.* into v_table
+  from public.restaurant_tables table_row
+  where table_row.table_number = upper(btrim(p_table_number))
+  for update;
+  if not found then
+    raise exception 'The selected table does not exist.' using errcode = 'P0002';
+  end if;
+  if v_table.status = 'cleaning'
+    or v_table.status = 'occupied'
+    or exists (
+      select 1 from public.table_sessions session_row
+      where session_row.table_id = v_table.id and session_row.closed_at is null
+    )
+  then
+    raise exception 'Sorry, this table is not available. Please select another table.'
+      using errcode = '23P01';
+  end if;
+
+  select reservation.* into v_reservation
+  from public.table_reservations reservation
+  where reservation.table_id = v_table.id
+    and reservation.customer_id = v_customer_id
+    and reservation.status = 'confirmed'
+    and reservation.starts_at <= now() + interval '30 minutes'
+    and reservation.ends_at > now()
+  order by reservation.starts_at
+  limit 1
+  for update;
+
+  if v_reservation.id is not null then
+    insert into public.table_sessions (
+      table_id, reservation_id, customer_id, customer_name, guest_count, scheduled_end_at
+    )
+    values (
+      v_table.id, v_reservation.id, v_customer_id, btrim(p_customer_name),
+      p_guest_count, v_reservation.ends_at
+    )
+    returning * into v_session;
+    update public.table_reservations
+    set status = 'checked_in', checked_in_at = now(), updated_at = now()
+    where id = v_reservation.id;
+  elsif v_table.status = 'reserved' or exists (
+    select 1 from public.table_reservations reservation
+    where reservation.table_id = v_table.id
+      and reservation.status in ('confirmed', 'checked_in')
+      and reservation.starts_at <= now() + interval '30 minutes'
+      and reservation.ends_at > now()
+  ) then
+    raise exception 'Sorry, this table is not available. Please select another table.'
+      using errcode = '23P01';
+  else
+    insert into public.table_sessions (
+      table_id, customer_id, customer_name, guest_count, scheduled_end_at
+    )
+    values (
+      v_table.id, v_customer_id, btrim(p_customer_name),
+      p_guest_count, now() + interval '4 hours'
+    )
+    returning * into v_session;
+  end if;
+
+  update public.restaurant_tables
+  set status = 'occupied', updated_at = now()
+  where id = v_table.id;
+  return v_session;
+end;
+$$;
+
+create or replace function public.release_table_session(p_session_id uuid)
+returns public.restaurant_tables
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_role text := public.get_restaurant_staff_role();
+  v_session public.table_sessions%rowtype;
+  v_table public.restaurant_tables%rowtype;
+begin
+  if coalesce(v_role, '') not in ('admin', 'reception') then
+    raise exception 'Administrator or reception access is required to complete a customer visit.'
+      using errcode = '42501';
+  end if;
+  select session_row.* into v_session
+  from public.table_sessions session_row
+  where session_row.id = p_session_id
+  for update;
+  if not found or v_session.closed_at is not null then
+    raise exception 'The active table session was not found.' using errcode = 'P0002';
+  end if;
+  select table_row.* into v_table
+  from public.restaurant_tables table_row
+  where table_row.id = v_session.table_id
+  for update;
+  if exists (
+    select 1 from public.orders order_row
+    where order_row.table_session_id = v_session.id
+      and order_row.status not in ('Served', 'Cancelled')
+  ) then
+    raise exception 'Complete or cancel this table’s active orders before checkout.'
+      using errcode = '22023';
+  end if;
+
+  update public.table_sessions
+  set closed_at = now()
+  where id = v_session.id;
+  if v_session.reservation_id is not null then
+    update public.table_reservations
+    set status = 'completed', updated_at = now()
+    where id = v_session.reservation_id and status = 'checked_in';
+  end if;
+
+  update public.restaurant_tables
+  set status = 'cleaning', updated_at = now()
+  where id = v_session.table_id
+  returning * into v_table;
+  return v_table;
+end;
+$$;
+
 revoke all on function public.get_customer_table_availability(timestamptz, integer, integer) from public, anon;
 grant execute on function public.get_customer_table_availability(timestamptz, integer, integer) to authenticated;
 revoke all on function public.save_customer_name(text) from public, anon;
 grant execute on function public.save_customer_name(text) to authenticated;
+revoke all on function public.start_customer_table_session(text, text, integer) from public, anon;
+grant execute on function public.start_customer_table_session(text, text, integer) to authenticated;
 
 notify pgrst, 'reload schema';

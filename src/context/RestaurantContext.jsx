@@ -30,6 +30,7 @@ import {
   supabaseConfigurationError,
   supabaseConfigured,
   updateRemoteOrderStatus,
+  startRemoteTableSession,
 } from '../lib/supabase.js'
 import { findActiveTable } from '../utils/tableIdentification.js'
 
@@ -156,7 +157,7 @@ export function RestaurantProvider({ children }) {
         setStaffRole(null)
         setRemoteOrders([])
         setRemoteTables(initialTables)
-        setRemoteCustomerProfile(null)
+        if (authUser.is_anonymous) setRemoteCustomerProfile(null)
         setBackend((current) => ({
           ...current,
           loading: true,
@@ -252,6 +253,28 @@ export function RestaurantProvider({ children }) {
           console.error('Could not refresh the customer account status.', error)
           if (active) setBackend((current) => ({ ...current, error: error.message }))
         })
+      })
+      .on('postgres_changes', {
+        event: 'UPDATE',
+        schema: 'public',
+        table: 'table_sessions',
+        filter: `customer_id=eq.${authUser.id}`,
+      }, (payload) => {
+        if (!payload.new?.closed_at) return
+        setState((current) => ({
+          ...current,
+          customer: { ...current.customer, name: '', tableId: '', tableVerified: false },
+          cart: [],
+        }))
+        setRemoteCustomerProfile(null)
+        window.dispatchEvent(new CustomEvent('restaurant-table-session-ended'))
+        if (authUser.is_anonymous) {
+          void supabase.auth.signOut().then(async ({ error }) => {
+            if (error) console.error('Could not automatically sign out the temporary customer session.', error)
+            const { error: anonymousError } = await supabase.auth.signInAnonymously()
+            if (anonymousError) console.error('Could not create a fresh temporary customer session.', anonymousError)
+          })
+        }
       })
       .subscribe((status, error) => {
         if (!active) return
@@ -624,6 +647,27 @@ export function RestaurantProvider({ children }) {
         }))
         return profile
       },
+      async startTableSession({ tableNumber, customerName, guestCount = 1 }) {
+        if (!supabaseConfigured) {
+          throw new Error('Table sessions require the configured Supabase backend.')
+        }
+        const session = await startRemoteTableSession({
+          tableNumber,
+          customerName,
+          guestCount,
+        })
+        setState((current) => ({
+          ...current,
+          customer: {
+            ...current.customer,
+            name: customerName.trim(),
+            tableId: tableNumber,
+            tableVerified: true,
+          },
+        }))
+        await refreshRemoteTables()
+        return session
+      },
       async signInCustomer(email, password) {
         if (!supabaseConfigured) {
           throw new Error('Customer accounts require a configured shared restaurant service.')
@@ -656,6 +700,7 @@ export function RestaurantProvider({ children }) {
         setState((current) => ({
           ...current,
           customer: { ...current.customer, name: '', tableId: '', tableVerified: false },
+          cart: [],
         }))
       },
       async recordCustomerActivity(eventType, options = {}) {

@@ -168,6 +168,16 @@ export async function releaseRemoteTableSession(sessionId) {
   return data
 }
 
+export async function startRemoteTableSession({ tableNumber, customerName, guestCount = 1 }) {
+  const { data, error } = await supabase.rpc('start_customer_table_session', {
+    p_table_number: tableNumber,
+    p_customer_name: customerName,
+    p_guest_count: guestCount,
+  })
+  throwIfError(error)
+  return data
+}
+
 export async function setRemoteTableStatus(tableId, status) {
   const { data, error } = await supabase.rpc('set_restaurant_table_status', {
     p_table_id: tableId,

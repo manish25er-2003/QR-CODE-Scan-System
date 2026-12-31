@@ -642,6 +642,13 @@ export function AdminTablesPage() {
               <div className="table-card-top"><span className="table-card-number"><Table2 size={17} />{table.id}</span><StatusBadge status={status} /></div>
               <div className="table-seats"><UsersRound size={15} /> Seats up to {table.capacity}</div>
               <div className="table-occupancy"><div className="occupancy-track"><span style={{ width: live?.guest_count ? `${Math.min(100, (live.guest_count / table.capacity) * 100)}%` : order ? `${Math.min(100, (1 / table.capacity) * 100)}%` : '0%' }} /></div><span>{live?.guest_count || (order ? 1 : 0)} guests</span></div>
+              {live?.session_id && (
+                <div className="table-session-meta">
+                  <span>Session <strong>{live.session_id.slice(0, 8)}</strong></span>
+                  <span>Order <strong>{order?.status || 'No active order'}</strong></span>
+                  <span>Payment <strong>{order?.paymentStatus || 'Not recorded'}</strong></span>
+                </div>
+              )}
               {customerName ? (
                 <div className="table-active-order"><div><small>{status === 'Occupied' ? 'DINING SESSION' : 'RESERVATION'}</small><strong>{customerName}</strong><span>{live?.reservation_starts_at ? formatDate(live.reservation_starts_at) : order ? `${order.id} · ${order.status}` : `${live?.guest_count || 0} guests`}</span></div>{order && <b>{formatCurrency(order.total)}</b>}</div>
               ) : <div className="table-available-note"><span className="live-dot" />{status === 'Cleaning' ? 'Being cleaned' : 'Ready for guests'}</div>}
@@ -649,7 +656,7 @@ export function AdminTablesPage() {
                 <div className="table-management-actions">
                   {live.status === 'occupied' && live.session_id && (
                     <button className="button button-secondary button-wide" type="button" disabled={busy} onClick={() => void runTableAction(table, () => releaseRemoteTableSession(live.session_id), 'Table released.')}>
-                      {busy ? 'Updating…' : 'Release table'}
+                      {busy ? 'Checking out…' : 'Complete Customer Visit'}
                     </button>
                   )}
                   {live.status === 'reserved' && live.reservation_id && (
