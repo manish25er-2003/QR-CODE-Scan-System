@@ -105,6 +105,16 @@ export async function fetchAvailableRestaurantTables(startsAt, guestCount, durat
   return data || []
 }
 
+export async function fetchCustomerTableAvailability(startsAt, guestCount, durationMinutes = 90) {
+  const { data, error } = await supabase.rpc('get_customer_table_availability', {
+    p_starts_at: startsAt,
+    p_guest_count: guestCount,
+    p_duration_minutes: durationMinutes,
+  })
+  throwIfError(error)
+  return data || []
+}
+
 export async function createRemoteReservation({
   tableId,
   startsAt,
@@ -305,7 +315,7 @@ export async function fetchOrders() {
 export async function fetchCustomerProfiles() {
   const { data, error } = await supabase
     .from('customer_profiles')
-    .select('customer_id, full_name, email, phone, is_active, registered_at, updated_at')
+    .select('customer_id, full_name, email, phone, is_guest, is_active, registered_at, updated_at')
     .order('registered_at', { ascending: false })
   throwIfError(error)
   return data || []
@@ -314,8 +324,21 @@ export async function fetchCustomerProfiles() {
 export async function fetchCustomerProfile(customerId) {
   const { data, error } = await supabase
     .from('customer_profiles')
-    .select('customer_id, full_name, email, phone, is_active, registered_at, updated_at')
+    .select('customer_id, full_name, email, phone, is_guest, is_active, registered_at, updated_at')
     .eq('customer_id', customerId)
+    .maybeSingle()
+  throwIfError(error)
+  return data
+}
+
+export async function fetchCustomerActiveTableSession(customerId) {
+  const { data, error } = await supabase
+    .from('table_sessions')
+    .select('table_id, customer_name, opened_at')
+    .eq('customer_id', customerId)
+    .is('closed_at', null)
+    .order('opened_at', { ascending: false })
+    .limit(1)
     .maybeSingle()
   throwIfError(error)
   return data
@@ -354,6 +377,14 @@ export async function saveRemoteCustomerProfile({ fullName, email, phone }) {
     p_full_name: fullName,
     p_email: email,
     p_phone: phone || null,
+  })
+  throwIfError(error)
+  return data
+}
+
+export async function saveRemoteCustomerName(fullName) {
+  const { data, error } = await supabase.rpc('save_customer_name', {
+    p_full_name: fullName,
   })
   throwIfError(error)
   return data

@@ -402,7 +402,7 @@ export function AdminCustomersPage() {
         email: row.profile?.email || '',
         phone: row.profile?.phone || '',
         registeredAt: row.profile?.registered_at || null,
-        active: row.profile ? row.profile.is_active : null,
+        active: row.profile && !row.profile.is_guest ? row.profile.is_active : null,
         lastActiveAt: row.customerId ? lastActivity[row.customerId] || null : null,
         latestTable: latestOrder?.tableId || '—',
         orderCount: row.orders.length,
@@ -440,7 +440,7 @@ export function AdminCustomersPage() {
       {backend.configured && !backend.staffRole && backend.ready && <div className="backend-notice backend-notice-error" role="alert">Staff access is required to view customer records.</div>}
       {!backend.configured && <div className="backend-notice">Local demo mode has order records only. Registration, private customer activity, and shared account status require Supabase.</div>}
       {loadError && <div className="backend-notice backend-notice-error" role="alert">{loadError}</div>}
-      <div className="customer-summary-strip"><span className="summary-strip-icon"><UsersRound size={18} /></span><div><strong>{backend.configured ? profiles.length : 0} registered accounts</strong><small>{backend.configured ? 'Customer profiles in this restaurant' : 'Registration requires the shared service'}</small></div><span className="customer-summary-divider" /><div><strong>{orders.length} order records</strong><small>{orders.reduce((sum, order) => sum + order.items.length, 0)} ordered dishes</small></div></div>
+      <div className="customer-summary-strip"><span className="summary-strip-icon"><UsersRound size={18} /></span><div><strong>{backend.configured ? profiles.filter((profile) => !profile.is_guest).length : 0} registered accounts</strong><small>{backend.configured ? 'Customer profiles in this restaurant' : 'Registration requires the shared service'}</small></div><span className="customer-summary-divider" /><div><strong>{orders.length} order records</strong><small>{orders.reduce((sum, order) => sum + order.items.length, 0)} ordered dishes</small></div></div>
       <div className="table-toolbar customer-filter-toolbar">
         <div className="admin-search"><Search size={17} /><input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search name, email, phone or ID" aria-label="Search customers" /></div>
         <select className="filter-select" value={accountFilter} onChange={(event) => setAccountFilter(event.target.value)} aria-label="Filter customer account status"><option value="all">All account types</option><option value="active">Active accounts</option><option value="inactive">Inactive accounts</option><option value="guest">Guest / not registered</option></select>
@@ -698,19 +698,19 @@ export function AdminCustomerDetailPage() {
       {backend.configured && !backend.ready && <div className="backend-notice">{backend.error || 'Shared customer service is unavailable.'}</div>}
       {backend.configured && !backend.online && <div className="backend-notice backend-notice-error" role="status">You’re offline. This customer history may be stale, and account updates are unavailable.</div>}
       {actionError && <div className="backend-notice backend-notice-error" role="alert">{actionError}</div>}
-      {!profile?.customer_id && <div className="backend-notice">This is a guest order record. No registered account or contact details have been recorded for it.</div>}
+      {(!profile?.customer_id || profile?.is_guest) && <div className="backend-notice">This is a guest customer profile. It is linked to a secure anonymous session and has no registered email account.</div>}
       <section className="customer-profile-overview">
         <div className="customer-profile-identity">
           <span className="customer-profile-avatar">{name.charAt(0).toUpperCase()}</span>
-          <div><span className="eyebrow">{profile?.customer_id ? 'REGISTERED CUSTOMER' : 'GUEST CUSTOMER'}</span><h2>{name}</h2><p>{profile?.email || 'Email not provided'}{profile?.phone ? ` · ${profile.phone}` : ''}</p></div>
+          <div><span className="eyebrow">{profile?.customer_id && !profile?.is_guest ? 'REGISTERED CUSTOMER' : 'GUEST CUSTOMER'}</span><h2>{name}</h2><p>{profile?.email || 'Email not provided'}{profile?.phone ? ` · ${profile.phone}` : ''}</p></div>
         </div>
         <div className="customer-profile-fields">
           <span><small>Customer ID</small><strong className="mono-text">{profile?.customer_id || 'Not recorded'}</strong></span>
           <span><small>Registered</small><strong>{profile?.registered_at ? formatDate(profile.registered_at) : 'Not recorded'}</strong></span>
-          <span><small>Account status</small><strong>{profile?.customer_id ? profile.is_active ? 'Active' : 'Inactive' : 'Guest / no account'}</strong></span>
+          <span><small>Account status</small><strong>{profile?.customer_id && !profile?.is_guest ? profile.is_active ? 'Active' : 'Inactive' : 'Guest / no account'}</strong></span>
           <span><small>Last recorded activity</small><strong>{activity[0]?.created_at ? formatDate(activity[0].created_at) : 'No activity recorded'}</strong></span>
         </div>
-        {profile?.customer_id && canManageAccount && <div className="customer-profile-actions">
+        {profile?.customer_id && !profile?.is_guest && canManageAccount && <div className="customer-profile-actions">
           <button className="button button-secondary" type="button" onClick={() => { setContactName(profile.full_name); setContactPhone(profile.phone || ''); setEditingContact(true) }}><Edit3 size={15} /> Edit details</button>
           <button className={`button ${profile.is_active ? 'button-secondary' : 'button-primary'}`} type="button" onClick={() => setPendingStatus(!profile.is_active)}>
             {profile.is_active ? <><UserX size={16} /> Deactivate account</> : <><UserCheck size={16} /> Activate account</>}

@@ -3,12 +3,14 @@ import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router-do
 import {
   ArrowLeft,
   ArrowRight,
+  CalendarDays,
   CheckCircle2,
   CircleUserRound,
   ClipboardList,
   Keyboard,
   Home,
   LayoutDashboard,
+  Menu as MenuIcon,
   QrCode,
   Search,
   ShoppingBag,
@@ -56,15 +58,24 @@ function WelcomeGate({
   tables,
   restaurantName,
   restaurantPhone,
+  supabaseConfigured,
+  hasCustomerProfile,
   onContinue,
+  onCheckAvailability,
+  onSaveName,
+  onNavigate,
+  onEditName,
 }) {
-  const [step, setStep] = useState('name')
+  const [step, setStep] = useState(hasCustomerProfile || Boolean(initialName) ? 'returning' : 'name')
   const [name, setName] = useState(initialName)
   const [manualTableId, setManualTableId] = useState('')
   const [identifiedTable, setIdentifiedTable] = useState(null)
   const [error, setError] = useState('')
   const [tableError, setTableError] = useState(initialTableError)
   const [scanMessage, setScanMessage] = useState('')
+  const [savingName, setSavingName] = useState(false)
+  const [nameSaved, setNameSaved] = useState(hasCustomerProfile || Boolean(initialName))
+  const [orderingFromWelcome, setOrderingFromWelcome] = useState(false)
   const videoRef = useRef(null)
 
   useEffect(() => {
@@ -119,7 +130,7 @@ function WelcomeGate({
     }
   }, [step, tables])
 
-  function submitName(event) {
+  async function submitName(event) {
     event.preventDefault()
     const trimmedName = name.trim()
     if (trimmedName.length < 2) {
@@ -127,7 +138,6 @@ function WelcomeGate({
       return
     }
 
-    setError('')
     if (qrTableId) {
       const table = findActiveTable(tables, qrTableId)
       if (!table) {
@@ -135,11 +145,24 @@ function WelcomeGate({
         setStep('table')
         return
       }
-      onContinue(trimmedName, qrTableId)
-      return
     }
-    setName(trimmedName)
-    setStep('table')
+    setSavingName(true)
+    setError('')
+    try {
+      await onSaveName(trimmedName)
+      setName(trimmedName)
+      setNameSaved(true)
+      if (qrTableId) {
+        onContinue(trimmedName, qrTableId)
+        return
+      }
+      setStep('returning')
+    } catch (saveError) {
+      console.error('Could not save the customer name to the secure profile.', saveError)
+      setError(saveError.message || 'Could not save your name. Please try again.')
+    } finally {
+      setSavingName(false)
+    }
   }
 
   function verifyManualTable(event) {
@@ -163,7 +186,7 @@ function WelcomeGate({
       setStep('table')
       return
     }
-    onContinue(name, table.id)
+    onContinue(name, table.id, orderingFromWelcome)
   }
 
   return (
@@ -175,9 +198,9 @@ function WelcomeGate({
         aria-labelledby="welcome-title"
       >
         <RestaurantLogo className="brand-mark-large" />
-        <span className="eyebrow">{step === 'name' ? 'WELCOME TO' : step === 'confirmation' ? 'TABLE IDENTIFIED' : 'TABLE & THYME'}</span>
+        <span className="eyebrow">{step === 'name' ? 'WELCOME TO' : step === 'returning' ? 'TABLE & THYME' : step === 'confirmation' ? 'TABLE IDENTIFIED' : 'TABLE & THYME'}</span>
         <h1 id="welcome-title">
-          {step === 'name' ? restaurantName : step === 'table' ? 'Find Your Table' : step === 'scan' ? 'Scan Table QR Code' : 'Table confirmed'}
+          {step === 'name' ? restaurantName : step === 'returning' ? `Welcome back, ${name}` : step === 'table' ? 'Find Your Table' : step === 'scan' ? 'Scan Table QR Code' : 'Table confirmed'}
         </h1>
         <Link className="admin-access-link welcome-admin-access" to="/admin/login" aria-label="Admin Access">
           <LayoutDashboard size={16} /><span>Admin Access</span>
@@ -204,17 +227,57 @@ function WelcomeGate({
               }}
             />
             {error && <p className="form-error" role="alert">{error}</p>}
-            <button className="button button-primary button-wide" type="submit">
-              {qrTableId ? 'Continue to menu' : 'Continue to find your table'} <ArrowRight size={17} />
+            <button className="button button-primary button-wide" type="submit" disabled={savingName}>
+              {savingName ? 'Saving your name…' : qrTableId ? 'Continue to menu' : 'Continue'} <ArrowRight size={17} />
             </button>
-            <p className="privacy-note">Your name is only used to identify your order.</p>
+            <p className="privacy-note">
+              {supabaseConfigured
+                ? 'Your name is saved to your secure customer profile.'
+                : 'In this local demo, your name is stored on this device only.'}
+            </p>
           </form>
+        )}
+
+        {step === 'returning' && (
+          <div className="returning-welcome-step">
+            <p className="welcome-copy">Good to see you again, {name || 'there'}. What would you like to do?</p>
+            <div className="returning-welcome-actions">
+              <button type="button" onClick={() => onCheckAvailability(name)}>
+                <Table2 size={18} /><span>Check Table Availability</span><ArrowRight size={16} />
+              </button>
+              <button type="button" onClick={() => onNavigate('/reservations')}>
+                <CalendarDays size={18} /><span>Book a Table</span><ArrowRight size={16} />
+              </button>
+              <button type="button" onClick={() => {
+                setOrderingFromWelcome(true)
+                setStep('table')
+              }}>
+                <Utensils size={18} /><span>Order Food</span><ArrowRight size={16} />
+              </button>
+              <button type="button" onClick={() => onNavigate('/orders')}>
+                <ClipboardList size={18} /><span>View My Orders</span><ArrowRight size={16} />
+              </button>
+              <button type="button" onClick={() => onNavigate('/reservations')}>
+                <CalendarDays size={18} /><span>View My Reservations</span><ArrowRight size={16} />
+              </button>
+              <button type="button" onClick={onEditName}>
+                <CircleUserRound size={18} /><span>Update My Name</span><ArrowRight size={16} />
+              </button>
+            </div>
+          </div>
         )}
 
         {step === 'table' && (
           <div className="welcome-table-step">
-            <p className="welcome-copy">Hi {name}, scan the QR code on your table or enter its number below.</p>
+            <p className="welcome-copy">Hi {name}, check live availability or find your table using its QR code.</p>
             {tableError && <p className="table-identification-error" role="alert">{tableError}</p>}
+            <button
+              className="button button-primary button-wide"
+              type="button"
+              onClick={() => onCheckAvailability(name)}
+            >
+              <Table2 size={17} /> Check Table Availability
+            </button>
             <article className="table-identification-option">
               <span className="table-identification-icon"><QrCode size={22} /></span>
               <div>
@@ -260,8 +323,8 @@ function WelcomeGate({
               </div>
             </form>
             <StaffContact phone={restaurantPhone} />
-            <button className="welcome-back-button" type="button" onClick={() => setStep('name')}>
-              <ArrowLeft size={15} /> Back to your name
+            <button className="welcome-back-button" type="button" onClick={() => setStep(nameSaved ? 'returning' : 'name')}>
+              <ArrowLeft size={15} /> {nameSaved ? 'Back to welcome' : 'Back to your name'}
             </button>
           </div>
         )}
@@ -325,6 +388,28 @@ function CustomerProfileSheet({
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState('')
   const [warning, setWarning] = useState(false)
+
+  async function saveGuestName() {
+    const trimmedName = name.trim()
+    if (trimmedName.length < 2) {
+      setWarning(true)
+      setError('Please enter a name with at least two characters.')
+      return
+    }
+    setSaving(true)
+    setWarning(false)
+    setError('')
+    try {
+      await actions.saveCustomerName(trimmedName)
+      notify('Your name has been updated.', 'success')
+      onClose()
+    } catch (saveError) {
+      console.error('Could not update the guest customer name.', saveError)
+      setError(saveError.message || 'Could not update your name.')
+    } finally {
+      setSaving(false)
+    }
+  }
 
   async function submit(event) {
     event.preventDefault()
@@ -424,6 +509,11 @@ function CustomerProfileSheet({
         {mode !== 'sign-in' && <label className="field-label" htmlFor="customer-profile-name">Full name
           <input id="customer-profile-name" autoComplete="name" maxLength={120} value={name} onChange={(event) => { setName(event.target.value); setError('') }} />
         </label>}
+        {backend.configured && customerProfile?.is_guest && mode !== 'sign-in' && (
+          <button className="button button-secondary button-wide" type="button" disabled={saving} onClick={() => void saveGuestName()}>
+            {saving ? 'Saving…' : 'Save name only'} <CheckCircle2 size={16} />
+          </button>
+        )}
         {backend.configured && <>
           <label className="field-label" htmlFor="customer-profile-email">Email address
             <input id="customer-profile-email" type="email" autoComplete="email" required value={email} onChange={(event) => { setEmail(event.target.value); setError('') }} />
@@ -464,6 +554,7 @@ export default function CustomerLayout() {
   const location = useLocation()
   const navigate = useNavigate()
   const [mobileSearchOpen, setMobileSearchOpen] = useState(false)
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false)
   const [searchValue, setSearchValue] = useState('')
   const [profileOpen, setProfileOpen] = useState(false)
   const processedTableRouteRef = useRef('')
@@ -486,6 +577,9 @@ export default function CustomerLayout() {
     && customerTable
     && (!requestedTable || requestedActiveTable?.id === customerTable.id),
   )
+  const hasCustomerProfile = backend.configured
+    ? Boolean(customerProfile?.full_name)
+    : Boolean(customer.name)
   const cartCount = cart.reduce((sum, item) => sum + item.quantity, 0)
   const cartTotal = calculateOrderTotals(
     cart.reduce((sum, item) => sum + item.unitPrice * item.quantity, 0),
@@ -494,9 +588,17 @@ export default function CustomerLayout() {
   const tableIssue = requestedTable && !requestedActiveTable
     ? getTableUnavailableMessage(tables, requestedTableRecord?.id || requestedTable)
     : ''
-  const initialName = requestedTable && requestedActiveTable?.id !== customer.tableId
-    ? ''
-    : typeof customer.name === 'string' ? customer.name : ''
+  const initialName = backend.configured
+    ? customerProfile?.full_name || ''
+    : requestedTable && requestedActiveTable?.id !== customer.tableId
+      ? ''
+      : typeof customer.name === 'string' ? customer.name : ''
+  const showWelcomeGate = !hasVerifiedCustomer
+    && !isBillRoute
+    && !isReservationRoute
+    && !backend.staffRole
+    && (!backend.configured || backend.ready)
+    && (!hasCustomerProfile || ['/', '/menu', '/cart'].includes(location.pathname))
 
   useEffect(() => {
     if (!requestedTable) {
@@ -526,11 +628,12 @@ export default function CustomerLayout() {
     setMobileSearchOpen(false)
   }
 
-  function continueToMenu(name, verifiedTableId) {
+  function continueToMenu(name, verifiedTableId, goToMenu = false) {
     const table = findActiveTable(tables, verifiedTableId)
     if (!table) return
 
     actions.setCustomer({ name, tableId: table.id, tableVerified: true })
+    if (goToMenu) navigate('/menu')
     if (requestedTable && !requestedActiveTable) {
       const searchParams = new URLSearchParams(location.search)
       searchParams.delete('table')
@@ -543,9 +646,23 @@ export default function CustomerLayout() {
     }
   }
 
+  async function checkTableAvailability(name) {
+    try {
+      if (!hasCustomerProfile) await actions.saveCustomerName(name)
+      navigate('/reservations')
+    } catch (error) {
+      console.error('Could not save the customer name before checking table availability.', error)
+      notify(error.message || 'Could not save your name. Please try again.', 'error')
+    }
+  }
+
+  async function saveCustomerName(name) {
+    await actions.saveCustomerName(name)
+  }
+
   return (
     <div className={`customer-shell ${showCartSummary ? 'has-cart-summary' : ''}`}>
-      <header className="customer-header">
+      <header className={`customer-header ${mobileMenuOpen ? 'has-open-mobile-menu' : ''}`}>
         <Link className="customer-brand" to="/">
           <RestaurantLogo />
           <span className="brand-copy"><strong>{restaurantProfile.name}</strong><small>Kitchen &amp; dining</small></span>
@@ -557,8 +674,13 @@ export default function CustomerLayout() {
           <NavLink to="/reservations">Reservations</NavLink>
         </div>
         <div className="customer-header-actions">
-          <span className="table-chip"><span className="table-dot" />{tableId || 'Find your table'}</span>
-          <button className="icon-button customer-search-trigger" type="button" aria-label="Search menu" onClick={() => setMobileSearchOpen(!mobileSearchOpen)}>
+          <span className="table-chip" aria-label={tableId ? `Current table ${tableId}` : 'Find your table'} title={tableId || 'Find your table'}>
+            <span className="table-dot" /><span className="table-chip-label">{tableId || 'Find your table'}</span>
+          </span>
+          <button className="icon-button customer-search-trigger" type="button" aria-label="Search menu" onClick={() => {
+            setMobileMenuOpen(false)
+            setMobileSearchOpen(!mobileSearchOpen)
+          }}>
             {mobileSearchOpen ? <X size={19} /> : <Search size={19} />}
           </button>
           <Link className="admin-access-link" to="/admin/login" aria-label="Admin Access" title="Admin Access">
@@ -571,6 +693,38 @@ export default function CustomerLayout() {
             <ShoppingBag size={19} /><span>Bag</span><b>{cartCount}</b>
           </Link>
         </div>
+        <button
+          className="mobile-menu-button"
+          type="button"
+          aria-label={mobileMenuOpen ? 'Close navigation menu' : 'Open navigation menu'}
+          aria-expanded={mobileMenuOpen}
+          aria-controls="customer-mobile-menu"
+          onClick={() => {
+            setMobileSearchOpen(false)
+            setMobileMenuOpen((current) => !current)
+          }}
+        >
+          {mobileMenuOpen ? <X size={20} /> : <MenuIcon size={20} />}
+        </button>
+        {mobileMenuOpen && (
+          <nav className="customer-mobile-menu" id="customer-mobile-menu" aria-label="Customer navigation">
+            <div className="customer-mobile-menu-heading">
+              <strong>{customer.name ? `Welcome, ${customer.name}` : 'Guest dining'}</strong>
+              <button type="button" aria-label="Close navigation menu" onClick={() => setMobileMenuOpen(false)}><X size={18} /></button>
+            </div>
+            <Link to="/" onClick={() => setMobileMenuOpen(false)}><Home size={17} />Discover</Link>
+            <Link to="/menu" onClick={() => setMobileMenuOpen(false)}><Utensils size={17} />Our menu</Link>
+            <Link to="/orders" onClick={() => setMobileMenuOpen(false)}><ClipboardList size={17} />My orders</Link>
+            <Link to="/reservations" onClick={() => setMobileMenuOpen(false)}><CalendarDays size={17} />My reservations</Link>
+            <button type="button" disabled={!customer.name} onClick={() => {
+              setMobileMenuOpen(false)
+              setProfileOpen(true)
+            }}><CircleUserRound size={17} />Edit profile</button>
+            <Link className="customer-mobile-admin-link" to="/admin/login" onClick={() => setMobileMenuOpen(false)}>
+              <LayoutDashboard size={17} />Admin Access
+            </Link>
+          </nav>
+        )}
         {mobileSearchOpen && (
           <form className="mobile-search-form" onSubmit={search}>
             <input autoFocus aria-label="Search menu" placeholder="Search dishes..." value={searchValue} onChange={(event) => setSearchValue(event.target.value)} />
@@ -578,6 +732,7 @@ export default function CustomerLayout() {
           </form>
         )}
       </header>
+      {mobileMenuOpen && <button className="customer-menu-scrim" type="button" aria-label="Close navigation menu" onClick={() => setMobileMenuOpen(false)} />}
       <main className="customer-main">
         <Outlet />
       </main>
@@ -618,16 +773,22 @@ export default function CustomerLayout() {
           }}
         />
       )}
-      {!hasVerifiedCustomer && !isBillRoute && !isReservationRoute && (
+      {showWelcomeGate && (
         <WelcomeGate
-          key={`${location.pathname}:${requestedTable || 'manual-table-flow'}`}
+          key={`${backend.userId || 'local'}:${location.pathname}:${requestedTable || 'manual-table-flow'}`}
           qrTableId={requestedActiveTable?.id || ''}
           initialName={initialName}
           initialTableError={tableIssue}
           tables={tables}
           restaurantName={restaurantProfile.name}
           restaurantPhone={restaurantProfile.phone}
+          supabaseConfigured={backend.configured}
+          hasCustomerProfile={hasCustomerProfile}
           onContinue={continueToMenu}
+          onCheckAvailability={checkTableAvailability}
+          onSaveName={saveCustomerName}
+          onNavigate={navigate}
+          onEditName={() => setProfileOpen(true)}
         />
       )}
     </div>

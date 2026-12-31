@@ -12,6 +12,7 @@ import {
   fetchRestaurantMenu,
   fetchRestaurantProfile,
   fetchCustomerProfile,
+  fetchCustomerActiveTableSession,
   fetchMessageSummaries,
   fetchOrders,
   fetchRestaurantTables,
@@ -22,6 +23,7 @@ import {
   saveRemoteMenuItem,
   saveRemoteRestaurantProfile,
   saveRemoteCustomerProfile,
+  saveRemoteCustomerName,
   setRemoteCustomerStatus,
   updateRemoteCustomerContact,
   supabase,
@@ -154,6 +156,7 @@ export function RestaurantProvider({ children }) {
         setStaffRole(null)
         setRemoteOrders([])
         setRemoteTables(initialTables)
+        setRemoteCustomerProfile(null)
         setBackend((current) => ({
           ...current,
           loading: true,
@@ -161,6 +164,10 @@ export function RestaurantProvider({ children }) {
           tableManagementReady: false,
           tableManagementError: '',
         }))
+      } else if (event === 'SIGNED_IN') {
+        setRemoteOrders([])
+        setRemoteCustomerProfile(null)
+        setBackend((current) => ({ ...current, loading: true, ready: false }))
       }
     })
 
@@ -236,6 +243,10 @@ export function RestaurantProvider({ children }) {
         void fetchCustomerProfile(authUser.id).then((profile) => {
           if (!active) return
           setRemoteCustomerProfile(profile)
+          setState((current) => ({
+            ...current,
+            customer: { ...current.customer, name: profile?.full_name || '' },
+          }))
           if (profile?.is_active === false) setRemoteOrders([])
         }).catch((error) => {
           console.error('Could not refresh the customer account status.', error)
@@ -271,12 +282,34 @@ export function RestaurantProvider({ children }) {
         setRemoteMenu(menu)
         setRemoteRestaurantProfile(restaurantProfile)
         setRemoteCustomerProfile(customerProfile)
-        setBackend((current) => ({ ...current, loading: false, ready: true, error: '' }))
+        let loadedTables = null
         try {
-          await refreshRemoteTables()
+          loadedTables = await refreshRemoteTables()
         } catch (tableError) {
           console.error('Table reservations are unavailable until their database migration is applied.', tableError)
         }
+        let activeTableSession = null
+        if (!role && loadedTables) {
+          try {
+            activeTableSession = await fetchCustomerActiveTableSession(authUser.id)
+          } catch (sessionError) {
+            console.error('Could not restore the customer’s active table session.', sessionError)
+          }
+        }
+        if (!active) return
+        if (!role) {
+          const activeTable = loadedTables?.find((table) => table.databaseId === activeTableSession?.table_id)
+          setState((current) => ({
+            ...current,
+            customer: {
+              ...current.customer,
+              name: customerProfile?.full_name || '',
+              tableId: activeTable?.id || '',
+              tableVerified: Boolean(activeTable),
+            },
+          }))
+        }
+        setBackend((current) => ({ ...current, loading: false, ready: true, error: '' }))
       } catch (error) {
         console.error('Could not load shared restaurant orders.', error)
         if (active) {
@@ -574,6 +607,23 @@ export function RestaurantProvider({ children }) {
         }))
         return profile
       },
+      async saveCustomerName(fullName) {
+        if (!supabaseConfigured || !authUser?.id || staffRole) {
+          if (supabaseConfigured) throw new Error('An active customer session is required to save your name.')
+          setState((current) => ({
+            ...current,
+            customer: { ...current.customer, name: fullName.trim() },
+          }))
+          return null
+        }
+        const profile = await saveRemoteCustomerName(fullName.trim())
+        setRemoteCustomerProfile(profile)
+        setState((current) => ({
+          ...current,
+          customer: { ...current.customer, name: profile.full_name },
+        }))
+        return profile
+      },
       async signInCustomer(email, password) {
         if (!supabaseConfigured) {
           throw new Error('Customer accounts require a configured shared restaurant service.')
@@ -605,7 +655,7 @@ export function RestaurantProvider({ children }) {
         setRemoteCustomerProfile(null)
         setState((current) => ({
           ...current,
-          customer: { ...current.customer, name: '' },
+          customer: { ...current.customer, name: '', tableId: '', tableVerified: false },
         }))
       },
       async recordCustomerActivity(eventType, options = {}) {
@@ -726,6 +776,9 @@ export function RestaurantProvider({ children }) {
 
   const value = useMemo(() => ({
     ...state,
+    customer: supabaseConfigured
+      ? { ...state.customer, name: remoteCustomerProfile?.full_name || '' }
+      : state.customer,
     tables: supabaseConfigured ? remoteTables : state.tables,
     orders: supabaseConfigured ? remoteOrders : state.orders,
     menu: supabaseConfigured ? remoteMenu : state.menu,

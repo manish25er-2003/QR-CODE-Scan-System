@@ -32,7 +32,7 @@ import OrderChat from '../components/OrderChat.jsx'
 import {
   cancelRemoteReservation,
   createRemoteReservation,
-  fetchAvailableRestaurantTables,
+  fetchCustomerTableAvailability,
   fetchCustomerReservations,
   fetchOrderMessages,
   supabase,
@@ -174,12 +174,27 @@ function CategoryBar({ active, onChange }) {
 }
 
 export function HomePage() {
-  const { menu, customer } = useRestaurant()
+  const { menu, customer, customerProfile, backend } = useRestaurant()
   const [selectedDish, setSelectedDish] = useState(null)
   const highlights = menu.filter((dish) => dish.available && dish.bestseller).slice(0, 4)
 
   return (
     <div className="customer-page home-page">
+      {backend.configured && customerProfile?.full_name && customer.tableVerified && (
+        <section className="customer-returning-dashboard" aria-label="Your restaurant shortcuts">
+          <div className="customer-returning-heading">
+            <span className="eyebrow">WELCOME BACK</span>
+            <h2>Good to see you, {customerProfile.full_name}.</h2>
+          </div>
+          <div className="customer-returning-actions">
+            <Link to="/reservations"><Table2 size={18} /><span>Check Table Availability</span></Link>
+            <Link to="/reservations"><CalendarDays size={18} /><span>Book a Table</span></Link>
+            <Link to="/menu"><Utensils size={18} /><span>Order Food</span></Link>
+            <Link to="/orders"><ClipboardList size={18} /><span>View My Orders</span></Link>
+            <Link to="/reservations"><CalendarDays size={18} /><span>View My Reservations</span></Link>
+          </div>
+        </section>
+      )}
       <section className="home-hero">
         <FoodImage className="home-hero-image" src="https://images.unsplash.com/photo-1513104890138-7c749659a591?auto=format&fit=crop&w=1800&q=90" alt="Freshly baked artisan pizza with herbs and vegetables" loading="eager" />
         <div className="home-hero-shade" />
@@ -443,15 +458,16 @@ function localDateInputValue(value = new Date()) {
 }
 
 export function ReservationPage() {
-  const { backend, customer, customerProfile, tables } = useRestaurant()
+  const { backend, customer, customerProfile, tables, actions } = useRestaurant()
   const notify = useToast()
   const initialTime = useRef(defaultReservationDateTime())
   const requestId = useRef(globalThis.crypto.randomUUID())
+  const autoCheckStarted = useRef(false)
   const [date, setDate] = useState(initialTime.current.date)
   const [time, setTime] = useState(initialTime.current.time)
   const [guestCount, setGuestCount] = useState('2')
   const [customerName, setCustomerName] = useState(customer.name || customerProfile?.full_name || '')
-  const [availableTables, setAvailableTables] = useState([])
+  const [tableAvailability, setTableAvailability] = useState([])
   const [reservations, setReservations] = useState([])
   const [selectedTable, setSelectedTable] = useState('')
   const [availabilityChecked, setAvailabilityChecked] = useState(false)
@@ -465,18 +481,18 @@ export function ReservationPage() {
     const startsAt = new Date(`${date}T${time}:00`)
     if (Number.isNaN(startsAt.getTime()) || startsAt <= new Date()) {
       setError('Choose a date and time in the future.')
-      setAvailableTables([])
+      setTableAvailability([])
       return
     }
     setLoading(true)
     setError('')
     try {
-      const result = await fetchAvailableRestaurantTables(
+      const result = await fetchCustomerTableAvailability(
         startsAt.toISOString(),
         Number(guestCount),
       )
-      setAvailableTables(result)
-      setSelectedTable((current) => result.some((table) => table.table_id === current) ? current : '')
+      setTableAvailability(result)
+      setSelectedTable((current) => result.some((table) => table.table_id === current && table.is_available) ? current : '')
       setAvailabilityChecked(true)
     } catch (availabilityError) {
       console.error('Could not check restaurant table availability.', availabilityError)
@@ -491,6 +507,22 @@ export function ReservationPage() {
     const result = await fetchCustomerReservations()
     setReservations(result)
   }, [backend.configured, backend.ready, backend.tableManagementReady, backend.userId, backend.staffRole])
+
+  useEffect(() => {
+    if (
+      autoCheckStarted.current
+      || !backend.configured
+      || !backend.ready
+      || !backend.tableManagementReady
+      || !backend.userId
+      || backend.staffRole
+      || backend.customerActive === false
+      || !backend.online
+    ) return
+
+    autoCheckStarted.current = true
+    void loadAvailability()
+  }, [backend.configured, backend.ready, backend.tableManagementReady, backend.userId, backend.staffRole, backend.customerActive, backend.online, loadAvailability])
 
   useEffect(() => {
     if (!backend.configured || !backend.ready || !backend.tableManagementReady || !backend.userId || backend.staffRole) return undefined
@@ -529,12 +561,23 @@ export function ReservationPage() {
   async function checkAvailability(event) {
     event.preventDefault()
     setAvailabilityChecked(true)
+    if (!customerName.trim()) {
+      setError('Enter your name to continue.')
+      return
+    }
+    try {
+      if (backend.configured) await actions.saveCustomerName(customerName.trim())
+    } catch (profileError) {
+      console.error('Could not save your customer profile before checking availability.', profileError)
+      setError(profileError.message || 'Could not save your name. Please try again.')
+      return
+    }
     await loadAvailability()
   }
 
   async function bookTable(event) {
     event.preventDefault()
-    const table = availableTables.find((item) => item.table_id === selectedTable)
+    const table = tableAvailability.find((item) => item.table_id === selectedTable && item.is_available)
     if (!table || !customerName.trim()) {
       setError('Select an available table and enter your name.')
       return
@@ -542,6 +585,7 @@ export function ReservationPage() {
     setBooking(true)
     setError('')
     try {
+      await actions.saveCustomerName(customerName.trim())
       const startsAt = new Date(`${date}T${time}:00`).toISOString()
       const reservation = await createRemoteReservation({
         tableId: table.table_id,
@@ -555,15 +599,18 @@ export function ReservationPage() {
       }
       requestId.current = globalThis.crypto.randomUUID()
       setConfirmation({ ...reservation, table_number: table.table_number })
-      setAvailableTables([])
+      setTableAvailability([])
       setSelectedTable('')
       setAvailabilityChecked(false)
       await loadReservations()
-      notify('Your table reservation is confirmed.', 'success')
+      notify('Your table has been successfully booked!', 'success')
     } catch (bookingError) {
       console.error('Could not create the restaurant reservation.', bookingError)
-      setError(bookingError.message || 'Could not reserve that table. Check availability and try again.')
-      setAvailableTables([])
+      const unavailable = /just been reserved|selected table is not available|already assigned|occupied/i.test(bookingError.message || '')
+      if (unavailable) await loadAvailability()
+      setError(unavailable
+        ? 'Sorry, this table is not available. Please select another table.'
+        : bookingError.message || 'Could not reserve that table. Check availability and try again.')
     } finally {
       setBooking(false)
     }
@@ -603,13 +650,13 @@ export function ReservationPage() {
             <input id="reservation-name" autoComplete="name" maxLength={120} required value={customerName} onChange={(event) => setCustomerName(event.target.value)} />
           </label>
           <label className="field-label" htmlFor="reservation-date"><CalendarDays size={15} /> Date
-            <input id="reservation-date" type="date" min={localDateInputValue()} required value={date} onChange={(event) => { setDate(event.target.value); setAvailabilityChecked(false); setAvailableTables([]) }} />
+            <input id="reservation-date" type="date" min={localDateInputValue()} required value={date} onChange={(event) => { setDate(event.target.value); setAvailabilityChecked(false); setTableAvailability([]) }} />
           </label>
           <label className="field-label" htmlFor="reservation-time"><Clock3 size={15} /> Arrival time
-            <input id="reservation-time" type="time" required value={time} onChange={(event) => { setTime(event.target.value); setAvailabilityChecked(false); setAvailableTables([]) }} />
+            <input id="reservation-time" type="time" required value={time} onChange={(event) => { setTime(event.target.value); setAvailabilityChecked(false); setTableAvailability([]) }} />
           </label>
           <label className="field-label" htmlFor="reservation-guests"><UsersRound size={15} /> Guests
-            <select id="reservation-guests" value={guestCount} onChange={(event) => { setGuestCount(event.target.value); setAvailabilityChecked(false); setAvailableTables([]) }}>
+            <select id="reservation-guests" value={guestCount} onChange={(event) => { setGuestCount(event.target.value); setAvailabilityChecked(false); setTableAvailability([]) }}>
               {Array.from({ length: 40 }, (_, index) => String(index + 1)).map((value) => <option key={value} value={value}>{value} {value === '1' ? 'guest' : 'guests'}</option>)}
             </select>
           </label>
@@ -619,22 +666,55 @@ export function ReservationPage() {
         </form>
         {availabilityChecked && (
           <form className="reservation-availability" onSubmit={bookTable}>
-            <h2>{availableTables.length ? 'Choose your table' : 'No tables available'}</h2>
-            {availableTables.length ? (
+            <h2>Table availability</h2>
+            {tableAvailability.length ? (
               <>
-                <div className="reservation-table-options">
-                  {availableTables.map((table) => (
-                    <label className={`reservation-table-option ${selectedTable === table.table_id ? 'selected' : ''}`} key={table.table_id}>
-                      <input type="radio" name="available-table" value={table.table_id} checked={selectedTable === table.table_id} onChange={() => setSelectedTable(table.table_id)} />
-                      <Table2 size={18} /><strong>{table.table_number}</strong><span>{table.capacity} seats</span>
-                    </label>
-                  ))}
+                <div className="customer-table-status-legend" aria-label="Table status legend">
+                  <span><i className="legend-available" />Available</span>
+                  <span><i className="legend-occupied" />Occupied</span>
+                  <span><i className="legend-reserved" />Reserved</span>
+                  <span><i className="legend-cleaning" />Cleaning</span>
                 </div>
-                <button className="button button-primary" type="submit" disabled={!selectedTable || booking || backend.customerActive === false}>
+                <div className="customer-table-grid" role="group" aria-label="Restaurant tables">
+                  {tableAvailability.map((table) => {
+                    const statusLabel = {
+                      available: 'Available',
+                      occupied: 'Occupied',
+                      reserved: 'Reserved',
+                      cleaning: 'Cleaning',
+                    }[table.status] || 'Unavailable'
+                    return (
+                      <button
+                        className={`customer-table-option status-${table.status} ${selectedTable === table.table_id ? 'selected' : ''}`}
+                        type="button"
+                        key={table.table_id}
+                        aria-pressed={selectedTable === table.table_id}
+                        disabled={!table.is_available || booking}
+                        onClick={() => setSelectedTable(table.table_id)}
+                      >
+                        <span className="customer-table-option-top">
+                          <Table2 size={19} aria-hidden="true" />
+                          <span className="customer-table-status">{statusLabel}</span>
+                        </span>
+                        <strong>{table.table_number}</strong>
+                        <span className="customer-table-capacity">
+                          {table.capacity} {Number(table.capacity) === 1 ? 'seat' : 'seats'}
+                        </span>
+                        {!table.is_available && table.status === 'available' && (
+                          <span className="customer-table-capacity">Not enough seats for this party</span>
+                        )}
+                      </button>
+                    )
+                  })}
+                </div>
+                {!tableAvailability.some((table) => table.is_available) && (
+                  <p>No tables are available for your party at this time. Try another time or party size.</p>
+                )}
+                <button className="button button-primary" type="submit" disabled={!selectedTable || booking || !backend.online || backend.customerActive === false}>
                   {booking ? 'Booking…' : 'Confirm reservation'} <ArrowRight size={16} />
                 </button>
               </>
-            ) : <p>Try another time or a smaller party size. Availability is checked again when you book.</p>}
+            ) : <p>No restaurant tables are currently listed. Please try again later or contact the restaurant.</p>}
           </form>
         )}
       </section>
@@ -642,7 +722,7 @@ export function ReservationPage() {
       {confirmation && (
         <section className="reservation-confirmation" role="status">
           <CheckCircle2 size={22} />
-          <div><strong>Reservation confirmed</strong><p>{confirmation.table_number} · {Number(confirmation.guest_count)} guests · {formatDate(confirmation.starts_at)}</p></div>
+          <div><strong>Your table has been successfully booked!</strong><p>{confirmation.table_number} · {Number(confirmation.guest_count)} guests · {formatDate(confirmation.starts_at)}</p></div>
         </section>
       )}
       <section className="reservation-list-section">
