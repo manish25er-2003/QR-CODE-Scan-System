@@ -176,7 +176,7 @@ npx cap sync android
 - Restaurant reports: `/admin/report-center`
 - Sales history and analytics: `/admin/sales-history`
 
-With Supabase configured, staff sign-in requires a Supabase Auth account assigned a role in `restaurant_staff`. Without Supabase, admin sign-in is a local demo; any non-empty email and password will work.
+Staff sign-in requires a Supabase Auth account assigned a role in `restaurant_staff`. When Supabase is not configured, staff sign-in is disabled; local demo mode never grants staff access.
 
 ## Demo data and limitations
 

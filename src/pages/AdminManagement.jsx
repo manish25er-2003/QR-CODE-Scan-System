@@ -40,6 +40,7 @@ import {
 import { categories, defaultCustomizationOptions } from '../data/restaurantData.js'
 import { historicalSalesOrders } from '../data/historicalSalesData.js'
 import { useRestaurant } from '../context/RestaurantContext.jsx'
+import { getStaffHomePath } from '../utils/adminAccess.js'
 import OrderChat from '../components/OrderChat.jsx'
 import {
   fetchCustomerActivity,
@@ -335,7 +336,7 @@ export function AdminCustomersPage() {
   const [loadError, setLoadError] = useState('')
 
   useEffect(() => {
-    if (!backend.configured || !backend.ready || !backend.staffRole) {
+    if (!backend.configured || !backend.ready || !['admin', 'reception'].includes(backend.staffRole)) {
       setProfiles([])
       setLastActivity({})
       return undefined
@@ -1187,13 +1188,13 @@ export function AdminSettingsPage() {
 export function AdminLoginPage() {
   const { actions, isAdminAuthenticated, restaurantProfile, backend } = useRestaurant()
   const notify = useToast()
-  const [email, setEmail] = useState(backend.configured ? '' : 'admin@tableandthyme.example')
-  const [password, setPassword] = useState(backend.configured ? '' : 'restaurant-demo')
+  const [email, setEmail] = useState('')
+  const [password, setPassword] = useState('')
   const [error, setError] = useState('')
   const [warning, setWarning] = useState(false)
   const [submitting, setSubmitting] = useState(false)
 
-  if (isAdminAuthenticated) return <Navigate to="/admin/dashboard" replace />
+  if (isAdminAuthenticated) return <Navigate to={getStaffHomePath(backend.staffRole)} replace />
 
   async function submit(event) {
     event.preventDefault()
@@ -1226,9 +1227,9 @@ export function AdminLoginPage() {
       <div className="login-aside">
         <Link className="customer-brand" to="/"><RestaurantLogo /><span className="brand-copy"><strong>{restaurantProfile.name}</strong><small>Kitchen &amp; dining</small></span></Link>
         <div className="login-aside-content"><span className="hero-kicker"><span /> RESTAURANT WORKSPACE</span><h1>Good service<br /><em>starts here.</em></h1><p>One calm place to keep the dining room, kitchen, and guests in sync.</p><div className="login-aside-metric"><span className="login-metric-icon"><Utensils size={18} /></span><span><strong>Thoughtful hospitality</strong><small>Every detail, looked after.</small></span></div></div>
-        <span className="login-aside-foot">TABLE &amp; THYME · DEMO CONSOLE</span>
+        <span className="login-aside-foot">TABLE &amp; THYME · RESTAURANT CONSOLE</span>
       </div>
-      <div className="login-form-side"><form className="login-form" onSubmit={submit}><span className="eyebrow">STAFF ACCESS</span><h2>Welcome back</h2><p>Sign in to open your restaurant console.</p><label className="field-label" htmlFor="admin-email">Email address<input id="admin-email" type="email" autoComplete="username" value={email} onChange={(event) => setEmail(event.target.value)} /></label><label className="field-label" htmlFor="admin-password">Password<input id="admin-password" type="password" autoComplete="current-password" value={password} onChange={(event) => setPassword(event.target.value)} /></label>{error && <p className={warning ? 'form-warning' : 'form-error'} role={warning ? 'status' : 'alert'}>{error}</p>}<button className="button button-primary button-wide" type="submit" disabled={submitting}>{submitting ? 'Signing in…' : 'Sign in to dashboard'} <ArrowRight size={17} /></button><div className="login-demo-note"><span className="live-dot" /><span><strong>{backend.configured ? 'Secure staff access' : 'Demo access'}</strong><br />{backend.configured ? 'Use a staff account created in Supabase.' : 'Any non-empty email and password will work in this local demo.'}</span></div><Link to="/" className="back-to-menu"><ArrowRight size={14} /> Return to guest menu</Link></form></div>
+      <div className="login-form-side"><form className="login-form" onSubmit={submit}><span className="eyebrow">STAFF ACCESS</span><h2>Welcome back</h2><p>Sign in to open your restaurant console.</p><label className="field-label" htmlFor="admin-email">Email address<input id="admin-email" name="username" type="email" autoComplete="username" value={email} onChange={(event) => setEmail(event.target.value)} disabled={!backend.configured} /></label><label className="field-label" htmlFor="admin-password">Password<input id="admin-password" name="password" type="password" autoComplete="current-password" value={password} onChange={(event) => setPassword(event.target.value)} disabled={!backend.configured} /></label>{error && <p className={warning ? 'form-warning' : 'form-error'} role={warning ? 'status' : 'alert'}>{error}</p>}<button className="button button-primary button-wide" type="submit" disabled={submitting || !backend.configured}>{submitting ? 'Signing in…' : 'Sign in to dashboard'} <ArrowRight size={17} /></button><div className="login-demo-note"><span className="live-dot" /><span><strong>{backend.configured ? 'Secure staff access' : 'Staff sign-in unavailable'}</strong><br />{backend.configured ? 'Use a staff account created in Supabase.' : 'Configure Supabase authentication to enable secure staff sign-in.'}</span></div><Link to="/" className="back-to-menu"><ArrowRight size={14} /> Return to guest menu</Link></form></div>
     </div>
   )
 }

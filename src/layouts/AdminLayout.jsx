@@ -22,6 +22,7 @@ import {
 } from 'lucide-react'
 import { RestaurantLogo } from '../components/common.jsx'
 import { useRestaurant } from '../context/RestaurantContext.jsx'
+import { canAccessStaffRoute, getStaffHomePath } from '../utils/adminAccess.js'
 
 const navigation = [
   { label: 'Overview', path: '/admin/dashboard', icon: LayoutDashboard },
@@ -61,6 +62,7 @@ export default function AdminLayout() {
   const [signOutError, setSignOutError] = useState('')
   const location = useLocation()
   const navigate = useNavigate()
+  const staffRole = backend.staffRole
   const currentPageName = location.pathname.startsWith('/admin/customers/')
     ? 'Customer details'
     : pageNames[location.pathname] || 'Overview'
@@ -86,10 +88,14 @@ export default function AdminLayout() {
           path: '/admin/tables',
           searchText: table.id,
         })),
-      ].filter((item) => item.searchText.toLowerCase().includes(query)).slice(0, 6)
+      ].filter((item) => item.searchText.toLowerCase().includes(query) && canAccessStaffRoute(staffRole, item.path)).slice(0, 6)
     : []
+  const visibleNavigation = navigation.filter(({ path }) => canAccessStaffRoute(staffRole, path))
 
-  if (!isAdminAuthenticated) return <Navigate to="/admin/login" replace />
+  if (!backend.configured || !isAdminAuthenticated || !staffRole) return <Navigate to="/admin/login" replace />
+  if (!canAccessStaffRoute(staffRole, location.pathname)) {
+    return <Navigate to={getStaffHomePath(staffRole)} replace />
+  }
 
   async function signOut() {
     try {
@@ -103,13 +109,13 @@ export default function AdminLayout() {
 
   const sidebar = (
     <aside className={`admin-sidebar ${collapsed ? 'is-collapsed' : ''} ${drawerOpen ? 'is-open' : ''}`}>
-      <Link to="/admin/dashboard" className="admin-brand">
+      <Link to={getStaffHomePath(staffRole)} className="admin-brand">
         <RestaurantLogo />
         {!collapsed && <span><strong>{restaurantProfile.name}</strong><small>Restaurant console</small></span>}
       </Link>
       <div className="sidebar-label">{!collapsed && 'WORKSPACE'}</div>
       <nav className="admin-nav" aria-label="Admin navigation">
-        {navigation.map(({ label, path, icon: Icon, key }) => (
+        {visibleNavigation.map(({ label, path, icon: Icon, key }) => (
           <NavLink
             key={path}
             to={path}
@@ -188,9 +194,11 @@ export default function AdminLayout() {
               <Bell size={19} />
               {activeOrders > 0 && <span>{activeOrders}</span>}
             </Link>
-            <Link className="icon-button admin-settings-button" to="/admin/settings" aria-label="Settings">
-              <Settings size={19} />
-            </Link>
+            {staffRole === 'admin' && (
+              <Link className="icon-button admin-settings-button" to="/admin/settings" aria-label="Settings">
+                <Settings size={19} />
+              </Link>
+            )}
             <div className="admin-user-avatar">AM</div>
             <div className="admin-user-name"><strong>{backend.configured ? 'Staff account' : 'Alex Morgan'}</strong><small>{backend.configured ? backend.staffRole || 'Restaurant staff' : 'Demo admin'}</small></div>
           </div>

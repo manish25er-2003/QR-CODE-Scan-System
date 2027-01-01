@@ -44,7 +44,6 @@ const freshState = () => ({
   cart: [],
   customer: { name: '', tableId: '', tableVerified: false },
   restaurantProfile: initialRestaurantProfile,
-  isAdminAuthenticated: false,
 })
 
 function readState() {
@@ -54,6 +53,7 @@ function readState() {
     const saved = window.localStorage.getItem(STORAGE_KEY)
     if (!saved) return fallback
     const parsed = JSON.parse(saved)
+    if (parsed && typeof parsed === 'object') delete parsed.isAdminAuthenticated
 
     return {
       ...fallback,
@@ -397,7 +397,9 @@ export function RestaurantProvider({ children }) {
 
   useEffect(() => {
     try {
-      window.localStorage.setItem(STORAGE_KEY, JSON.stringify(state))
+      const persistedState = { ...state }
+      delete persistedState.isAdminAuthenticated
+      window.localStorage.setItem(STORAGE_KEY, JSON.stringify(persistedState))
       setStorageError('')
     } catch (error) {
       console.error('Could not save the restaurant demo data to localStorage.', error)
@@ -411,6 +413,7 @@ export function RestaurantProvider({ children }) {
 
       try {
         const saved = JSON.parse(event.newValue)
+        if (saved && typeof saved === 'object') delete saved.isAdminAuthenticated
         setState((current) => ({ ...current, ...saved }))
       } catch (error) {
         console.error('Could not sync restaurant demo data from another tab.', error)
@@ -601,15 +604,16 @@ export function RestaurantProvider({ children }) {
       },
       async signInStaff(email, password) {
         if (!supabaseConfigured) {
-          setState((current) => ({ ...current, isAdminAuthenticated: true }))
-          return
+          throw new Error('Staff sign-in requires configured Supabase authentication.')
         }
         const { error } = await supabase.auth.signInWithPassword({ email, password })
         if (error) throw error
         const { data, error: roleError } = await supabase.rpc('get_restaurant_staff_role')
-        if (roleError) throw roleError
-        if (!data) {
+        if (roleError || !['admin', 'kitchen', 'reception'].includes(data)) {
           await supabase.auth.signOut()
+          const { error: anonymousError } = await supabase.auth.signInAnonymously()
+          if (anonymousError) throw anonymousError
+          if (roleError) throw roleError
           throw new Error('This account is not listed as restaurant staff.')
         }
         setStaffRole(data)
@@ -725,14 +729,11 @@ export function RestaurantProvider({ children }) {
         return updateRemoteCustomerContact({ customerId, fullName, phone })
       },
       async signOutStaff() {
-        if (supabaseConfigured) {
-          const { error } = await supabase.auth.signOut()
-          if (error) throw error
-          const { error: anonymousError } = await supabase.auth.signInAnonymously()
-          if (anonymousError) throw anonymousError
-          return
-        }
-        setState((current) => ({ ...current, isAdminAuthenticated: false }))
+        if (!supabaseConfigured) return
+        const { error } = await supabase.auth.signOut()
+        if (error) throw error
+        const { error: anonymousError } = await supabase.auth.signInAnonymously()
+        if (anonymousError) throw anonymousError
       },
       async sendOrderMessage(orderId, body) {
         if (!supabaseConfigured || !authUser?.id) {
@@ -810,14 +811,10 @@ export function RestaurantProvider({ children }) {
           menu: current.menu.filter((dish) => dish.id !== dishId),
         }))
       },
-      toggleAdmin(isAuthenticated) {
-        setState((current) => ({ ...current, isAdminAuthenticated: isAuthenticated }))
-      },
       resetDemoData() {
         setState((current) => ({
           ...freshState(),
           restaurantProfile: current.restaurantProfile,
-          isAdminAuthenticated: current.isAdminAuthenticated,
         }))
       },
     }),
@@ -834,7 +831,7 @@ export function RestaurantProvider({ children }) {
     menu: supabaseConfigured ? remoteMenu : state.menu,
     restaurantProfile: supabaseConfigured ? remoteRestaurantProfile : state.restaurantProfile,
     customerProfile: supabaseConfigured ? remoteCustomerProfile : null,
-    isAdminAuthenticated: supabaseConfigured ? Boolean(staffRole) : state.isAdminAuthenticated,
+    isAdminAuthenticated: Boolean(supabaseConfigured && ['admin', 'kitchen', 'reception'].includes(staffRole)),
     backend: {
       ...backend,
       configured: supabaseConfigured,
