@@ -4,10 +4,14 @@ import { defaultCustomizationOptions, initialMenu, initialRestaurantProfile } fr
 const supabaseUrl = import.meta.env.VITE_SUPABASE_URL?.trim()
 const supabaseAnonKey = import.meta.env.VITE_SUPABASE_ANON_KEY?.trim()
 
-export const supabaseConfigurationError = Boolean(supabaseUrl) !== Boolean(supabaseAnonKey)
-  ? 'Set both VITE_SUPABASE_URL and VITE_SUPABASE_ANON_KEY to enable shared orders.'
-  : ''
 export const supabaseConfigured = Boolean(supabaseUrl && supabaseAnonKey)
+const missingSupabaseSettings = [
+  !supabaseUrl && 'VITE_SUPABASE_URL',
+  !supabaseAnonKey && 'VITE_SUPABASE_ANON_KEY',
+].filter(Boolean)
+export const supabaseConfigurationError = missingSupabaseSettings.length
+  ? `Set ${missingSupabaseSettings.join(' and ')} in .env.local for local development or in your hosting provider's build environment, then restart or rebuild the app.`
+  : ''
 export const supabase = supabaseConfigured
   ? createClient(supabaseUrl, supabaseAnonKey, {
       auth: {

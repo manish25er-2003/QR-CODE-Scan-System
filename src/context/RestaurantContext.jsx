@@ -604,15 +604,20 @@ export function RestaurantProvider({ children }) {
       },
       async signInStaff(email, password) {
         if (!supabaseConfigured) {
-          throw new Error('Staff sign-in requires configured Supabase authentication.')
+          throw new Error(supabaseConfigurationError || 'Staff sign-in requires configured Supabase authentication.')
         }
         const { error } = await supabase.auth.signInWithPassword({ email, password })
         if (error) throw error
         const { data, error: roleError } = await supabase.rpc('get_restaurant_staff_role')
         if (roleError || !['admin', 'kitchen', 'reception'].includes(data)) {
-          await supabase.auth.signOut()
+          const { error: signOutError } = await supabase.auth.signOut()
+          if (signOutError) {
+            throw new Error(`Staff access could not be verified, and the session could not be ended: ${signOutError.message}`)
+          }
           const { error: anonymousError } = await supabase.auth.signInAnonymously()
-          if (anonymousError) throw anonymousError
+          if (anonymousError) {
+            throw new Error(`This account is not assigned a restaurant staff role. A guest session could not be started: ${anonymousError.message}`)
+          }
           if (roleError) throw roleError
           throw new Error('This account is not listed as restaurant staff.')
         }
