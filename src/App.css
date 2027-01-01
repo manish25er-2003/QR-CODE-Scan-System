@@ -13236,3 +13236,31 @@
   border-bottom-color: var(--color-border);
 }
 
+.app-error-page {
+  width: min(100% - 32px, 560px);
+  min-height: 100vh;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  margin: 0 auto;
+  text-align: center;
+}
+
+.app-error-page h1 {
+  margin: 0;
+  font-size: clamp(24px, 5vw, 32px);
+}
+
+.app-error-page p {
+  color: var(--color-muted);
+}
+
+.app-error-page > div {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 10px;
+}
+

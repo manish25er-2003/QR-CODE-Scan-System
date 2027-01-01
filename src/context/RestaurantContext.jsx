@@ -1,4 +1,4 @@
-import { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react'
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react'
 import {
   initialMenu,
   initialOrders,
@@ -99,6 +99,8 @@ export function RestaurantProvider({ children }) {
   const [authUser, setAuthUser] = useState(null)
   const [staffRole, setStaffRole] = useState(null)
   const [remoteCustomerProfile, setRemoteCustomerProfile] = useState(null)
+  const authUserRef = useRef(authUser)
+  authUserRef.current = authUser
   const [backend, setBackend] = useState({
     configured: supabaseConfigured,
     loading: supabaseConfigured,
@@ -152,12 +154,15 @@ export function RestaurantProvider({ children }) {
     let active = true
     const { data: authListener } = supabase.auth.onAuthStateChange((event, session) => {
       if (!active) return
-      setAuthUser(session?.user || null)
+      const previousUser = authUserRef.current
+      const currentUser = session?.user || null
+      authUserRef.current = currentUser
+      setAuthUser(currentUser)
       if (event === 'SIGNED_OUT') {
         setStaffRole(null)
         setRemoteOrders([])
         setRemoteTables(initialTables)
-        if (authUser.is_anonymous) setRemoteCustomerProfile(null)
+        if (previousUser?.is_anonymous) setRemoteCustomerProfile(null)
         setBackend((current) => ({
           ...current,
           loading: true,
