@@ -9,8 +9,8 @@
   --font-size-price: clamp(19px, 1.55vw, 22px);
   --font-size-total: clamp(23px, 2vw, 28px);
   font-family: var(--font-family-ui);
-  color: #172033;
-  background: #faf9f6;
+  color: #111827;
+  background: #eaf8ee;
   font-synthesis: none;
   text-rendering: optimizeLegibility;
   -webkit-font-smoothing: antialiased;
@@ -18,20 +18,21 @@
   font-optical-sizing: auto;
   font-weight: 400;
 
-  --color-bg: #faf9f6;
+  --color-bg: #eaf8ee;
   --color-surface: #fff;
   --color-card: #fff;
-  --color-text: #172033;
+  --color-text: #111827;
   --color-muted: #64748b;
-  --color-border: #e8edf2;
-  --color-accent: #e58b45;
-  --color-accent-hover: #cf7130;
-  --color-accent-light: #fff5ec;
-  --color-brand-green: #6f9b36;
-  --color-brand-brown: #70451f;
-  --color-success: #16a36a;
-  --color-success-bg: #eaf8f0;
-  --color-success-border: #bce8cc;
+  --color-border: #dcebe0;
+  --color-accent: #2fae43;
+  --color-accent-hover: #075b2c;
+  --color-accent-light: #eaf8ee;
+  --color-brand-green: #075b2c;
+  --color-brand-forest: #064e2b;
+  --color-brand-brown: #064e2b;
+  --color-success: #2fae43;
+  --color-success-bg: #eaf8ee;
+  --color-success-border: #b8e2c1;
   --color-warning: #d99025;
   --color-warning-bg: #fff5e5;
   --color-warning-border: #f3d49c;
@@ -42,9 +43,9 @@
   --color-info-bg: #edf5ff;
   --color-info-border: #c8ddf9;
   --gradient-brand-card: linear-gradient(180deg, #fff 0%, #fff 100%);
-  --gradient-brand-header: linear-gradient(100deg, rgba(255, 249, 240, 0.98) 0%, rgba(255, 255, 255, 0.97) 100%);
-  --shadow-card: 0 4px 16px rgba(27, 38, 57, 0.055);
-  --shadow-hover: 0 12px 28px rgba(27, 38, 57, 0.11);
+  --gradient-brand-header: linear-gradient(100deg, rgba(234, 248, 238, 0.98) 0%, rgba(255, 255, 255, 0.97) 100%);
+  --shadow-card: 0 4px 16px rgba(6, 78, 43, 0.055);
+  --shadow-hover: 0 12px 28px rgba(6, 78, 43, 0.11);
 }
 
 * {
@@ -103,11 +104,11 @@ p {
 
 ::selection {
   color: var(--color-text);
-  background: #f8dfca;
+  background: #d7f0dc;
 }
 
 :focus-visible {
-  outline: 3px solid rgba(229, 139, 69, 0.4);
+  outline: 3px solid rgba(47, 174, 67, 0.4);
   outline-offset: 2px;
 }
 

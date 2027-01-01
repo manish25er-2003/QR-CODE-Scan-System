@@ -45,7 +45,7 @@ import {
   updateRemoteTable,
 } from '../lib/supabase.js'
 
-const chartColors = ['#e58b45', '#7697b9', '#3d9875', '#e7b45b', '#a8b5c5']
+const chartColors = ['#2FAE43', '#7697b9', '#3d9875', '#e7b45b', '#a8b5c5']
 const flow = ['Received', 'Confirmed', 'Preparing', 'Ready', 'Served']
 
 function activeForTable(orders, tableId) {
@@ -178,12 +178,12 @@ export function AdminDashboardPage() {
           <div className="chart-wrap revenue-chart">
             <ResponsiveContainer width="100%" height="100%">
               <AreaChart data={revenueData} margin={{ top: 10, right: 8, left: -18, bottom: 0 }}>
-                <defs><linearGradient id="revenueFill" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stopColor="#e58b45" stopOpacity={0.19} /><stop offset="95%" stopColor="#e58b45" stopOpacity={0} /></linearGradient></defs>
+                <defs><linearGradient id="revenueFill" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stopColor="#2FAE43" stopOpacity={0.19} /><stop offset="95%" stopColor="#2FAE43" stopOpacity={0} /></linearGradient></defs>
                 <CartesianGrid stroke="#edf0f3" strokeDasharray="3 5" vertical={false} />
                 <XAxis dataKey="day" tickLine={false} axisLine={false} tick={{ fill: '#8a94a5', fontSize: 13 }} />
                 <YAxis tickLine={false} axisLine={false} tick={{ fill: '#8a94a5', fontSize: 12 }} tickFormatter={formatCompactCurrency} />
                 <Tooltip formatter={(value) => [formatCurrency(value), 'Revenue']} contentStyle={{ borderRadius: 10, border: '1px solid #e8edf2', boxShadow: '0 8px 24px #17203312' }} />
-                <Area type="monotone" dataKey="revenue" stroke="#e58b45" strokeWidth={2.5} fill="url(#revenueFill)" activeDot={{ r: 5, fill: '#e58b45', stroke: '#fff', strokeWidth: 3 }} />
+                <Area type="monotone" dataKey="revenue" stroke="#2FAE43" strokeWidth={2.5} fill="url(#revenueFill)" activeDot={{ r: 5, fill: '#2FAE43', stroke: '#fff', strokeWidth: 3 }} />
               </AreaChart>
             </ResponsiveContainer>
           </div>

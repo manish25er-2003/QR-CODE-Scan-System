@@ -49,7 +49,7 @@ import {
   toDateKey,
 } from '../utils/salesAnalytics.js'
 
-const chartColors = ['#e58b45', '#4b8f77', '#7393b3', '#d2ab67', '#a88dba', '#d77768', '#8fa5a3']
+const chartColors = ['#2FAE43', '#4b8f77', '#7393b3', '#d2ab67', '#a88dba', '#d77768', '#8fa5a3']
 const presetOptions = [
   ['today', 'Today'],
   ['yesterday', 'Yesterday'],
@@ -493,12 +493,12 @@ export default function AdminSalesHistoryPage() {
             {dailyRows.some((day) => day.revenue > 0) ? (
               <ResponsiveContainer width="100%" height="100%">
                 <AreaChart data={dailyRows} margin={{ top: 12, right: 12, left: -12, bottom: 0 }}>
-                  <defs><linearGradient id="salesRevenueFill" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stopColor="#e58b45" stopOpacity={0.24} /><stop offset="95%" stopColor="#e58b45" stopOpacity={0.01} /></linearGradient></defs>
+                  <defs><linearGradient id="salesRevenueFill" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stopColor="#2FAE43" stopOpacity={0.24} /><stop offset="95%" stopColor="#2FAE43" stopOpacity={0.01} /></linearGradient></defs>
                   <CartesianGrid stroke="#edf0f3" strokeDasharray="3 5" vertical={false} />
                   <XAxis dataKey="dateKey" interval={Math.max(0, Math.ceil(dailyRows.length / 10) - 1)} tickFormatter={(value) => formatDateKey(value, { month: 'short', day: 'numeric' })} tickLine={false} axisLine={false} tick={{ fill: '#8a94a5', fontSize: 12 }} />
                   <YAxis tickFormatter={formatCompactCurrency} tickLine={false} axisLine={false} tick={{ fill: '#8a94a5', fontSize: 12 }} />
                   <Tooltip labelFormatter={(value) => formatDateKey(value)} formatter={(value) => [moneyTooltip(value), 'Revenue']} contentStyle={{ borderRadius: 10, border: '1px solid #e8edf2' }} />
-                  <Area type="monotone" dataKey="revenue" stroke="#e58b45" strokeWidth={2.5} fill="url(#salesRevenueFill)" />
+                  <Area type="monotone" dataKey="revenue" stroke="#2FAE43" strokeWidth={2.5} fill="url(#salesRevenueFill)" />
                 </AreaChart>
               </ResponsiveContainer>
             ) : <div className="history-chart-empty">No sales recorded in this period.</div>}
@@ -527,7 +527,7 @@ export default function AdminSalesHistoryPage() {
                 <XAxis dataKey="monthLabel" tickLine={false} axisLine={false} tick={{ fill: '#8a94a5', fontSize: 12 }} />
                 <YAxis tickFormatter={formatCompactCurrency} tickLine={false} axisLine={false} tick={{ fill: '#8a94a5', fontSize: 12 }} />
                 <Tooltip formatter={(value) => [moneyTooltip(value), 'Revenue']} contentStyle={{ borderRadius: 10, border: '1px solid #e8edf2' }} />
-                <Bar dataKey="totalRevenue" fill="#e58b45" radius={[5, 5, 0, 0]} maxBarSize={28} />
+                <Bar dataKey="totalRevenue" fill="#2FAE43" radius={[5, 5, 0, 0]} maxBarSize={28} />
               </BarChart>
             </ResponsiveContainer>
           </div>

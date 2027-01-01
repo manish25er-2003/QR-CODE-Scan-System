@@ -118,7 +118,7 @@ function NativeAppBridge() {
       })
       .catch((error) => console.error('Could not read the Android launch URL.', error))
 
-    void StatusBar.setBackgroundColor({ color: '#E58B45' })
+    void StatusBar.setBackgroundColor({ color: '#EAF8EE' })
       .catch((error) => console.error('Could not apply the branded status bar color.', error))
     void StatusBar.setStyle({ style: Style.Dark })
       .catch((error) => console.error('Could not apply the status bar icon style.', error))

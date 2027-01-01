@@ -7,9 +7,9 @@ from PIL import Image, ImageDraw
 ROOT = Path(__file__).resolve().parents[1]
 PUBLIC = ROOT / "public"
 ASSETS = ROOT / "assets"
-ORANGE = "#E58B45"
-CREAM = "#FFF5EC"
-NAVY = "#172033"
+GREEN = "#2FAE43"
+LIGHT_GREEN = "#EAF8EE"
+DARK_TEXT = "#111827"
 SCALE = 3
 RESAMPLE = getattr(Image, "Resampling", Image).LANCZOS
 
@@ -57,13 +57,13 @@ def draw_cloche(draw, size, color, center=None, span=None):
     )
 
 
-def render(size, background, circle=False, mark_color=NAVY, span_ratio=0.62):
+def render(size, background, circle=False, mark_color=DARK_TEXT, span_ratio=0.62):
     image = Image.new("RGBA", (size * SCALE, size * SCALE), background)
     draw = ImageDraw.Draw(image)
     scaled_size = size * SCALE
     if circle:
         inset = round(scaled_size * 0.13)
-        draw.ellipse((inset, inset, scaled_size - inset, scaled_size - inset), fill=CREAM)
+        draw.ellipse((inset, inset, scaled_size - inset, scaled_size - inset), fill=LIGHT_GREEN)
     draw_cloche(
         draw,
         scaled_size,
@@ -74,7 +74,7 @@ def render(size, background, circle=False, mark_color=NAVY, span_ratio=0.62):
     return image.resize((size, size), RESAMPLE)
 
 
-def save_icon(size, path, background=ORANGE, circle=True, span_ratio=0.58):
+def save_icon(size, path, background=GREEN, circle=True, span_ratio=0.58):
     render(size, background, circle=circle, span_ratio=span_ratio).save(path)
 
 
@@ -89,7 +89,7 @@ def generate():
     draw_cloche(
         ImageDraw.Draw(foreground),
         1024 * SCALE,
-        NAVY,
+        DARK_TEXT,
         center=(512 * SCALE, 512 * SCALE),
         span=1024 * SCALE * 0.60,
     )
@@ -98,7 +98,7 @@ def generate():
     )
 
     splash_size = 2732
-    splash = Image.new("RGBA", (splash_size, splash_size), CREAM)
+    splash = Image.new("RGBA", (splash_size, splash_size), LIGHT_GREEN)
     draw = ImageDraw.Draw(splash)
     circle_radius = round(splash_size * 0.19)
     draw.ellipse(
@@ -108,12 +108,12 @@ def generate():
             splash_size // 2 + circle_radius,
             splash_size // 2 + circle_radius,
         ),
-        fill=ORANGE,
+        fill=GREEN,
     )
     draw_cloche(
         draw,
         splash_size,
-        CREAM,
+        LIGHT_GREEN,
         center=(splash_size / 2, splash_size / 2),
         span=splash_size * 0.44,
     )
@@ -124,7 +124,7 @@ def generate():
     save_icon(512, PUBLIC / "pwa-maskable-512.png", circle=False, span_ratio=0.48)
     save_icon(180, PUBLIC / "apple-touch-icon.png", circle=True, span_ratio=0.55)
 
-    favicon = render(48, ORANGE, circle=True, span_ratio=0.52).convert("RGB")
+    favicon = render(48, GREEN, circle=True, span_ratio=0.52).convert("RGB")
     favicon.save(PUBLIC / "favicon.ico", format="ICO", sizes=[(16, 16), (32, 32), (48, 48)])
 
 

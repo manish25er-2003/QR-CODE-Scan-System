@@ -20,7 +20,7 @@
 .button-primary {
   color: #fff;
   background: var(--color-accent);
-  box-shadow: 0 4px 10px rgba(229, 139, 69, 0.16);
+  box-shadow: 0 4px 10px rgba(47, 174, 67, 0.18);
 }
 
 .button-primary:hover:not(:disabled) {
@@ -1156,7 +1156,7 @@
   place-items: center;
   margin-bottom: 2px;
   color: #a66c45;
-  background: #fff5ec;
+  background: #eaf8ee;
   border: 1px solid #f5e3d4;
   border-radius: 14px;
 }
@@ -1574,7 +1574,7 @@
 }
 
 .receipt-thanks span {
-  color: #74593f;
+  color: #075b2c;
   font-size: 11px;
   font-weight: 680;
 }
@@ -1904,8 +1904,8 @@
 .dish-editor-form select:focus,
 .dish-editor-form textarea:focus,
 .login-form input:focus {
-  border-color: #e6a775;
-  box-shadow: 0 0 0 3px rgba(229, 139, 69, 0.11);
+  border-color: #2fae43;
+  box-shadow: 0 0 0 3px rgba(47, 174, 67, 0.12);
 }
 
 .dish-modal-actions {
@@ -1938,8 +1938,8 @@
   max-height: calc(100dvh - 24px);
   overflow-y: auto;
   padding: clamp(18px, 4vw, 28px);
-  background: linear-gradient(160deg, #fffdfa 0%, #fff8f1 100%);
-  border: 1px solid #f0e2d2;
+  background: linear-gradient(160deg, #fff 0%, #f2faf4 100%);
+  border: 1px solid #dcebe0;
   border-radius: 18px;
   box-shadow: 0 20px 56px rgba(70, 47, 28, 0.2);
   overscroll-behavior: contain;
@@ -2314,7 +2314,7 @@
 
 .admin-nav-link.active {
   color: #a45f31;
-  background: #fff5ec;
+  background: #eaf8ee;
   border-color: #f8eadc;
   font-weight: 650;
 }
@@ -3601,7 +3601,7 @@
   display: grid;
   place-items: center;
   color: #9e6d44;
-  background: #fff5ec;
+  background: #eaf8ee;
   border-radius: 8px;
 }
 
@@ -3832,7 +3832,7 @@
 .settings-nav a.active,
 .settings-nav a:hover {
   color: #a26135;
-  background: #fff5ec;
+  background: #eaf8ee;
 }
 
 .settings-panels {
@@ -5716,7 +5716,7 @@
   margin-bottom: 16px;
   border: 1px solid var(--border, #eae4dc);
   border-radius: 12px;
-  background: #faf9f6;
+  background: #eaf8ee;
 }
 
 .customer-account-tabs button {
@@ -5826,7 +5826,7 @@
   border: 1px solid #f1d8c2;
   border-radius: 50%;
   color: #a64e18;
-  background: #fff0e2;
+  background: #eaf8ee;
   font-size: 23px;
   font-weight: 750;
 }
@@ -6079,7 +6079,7 @@
   margin-top: 2px;
   border: 4px solid #fff4e9;
   border-radius: 50%;
-  background: #e58b45;
+  background: #2fae43;
   box-shadow: 0 0 0 1px #e9c8ac;
 }
 
@@ -8193,7 +8193,7 @@
 .admin-global-search:focus-within {
   background: #fff;
   border-color: #e6b994;
-  box-shadow: 0 0 0 3px rgba(229, 139, 69, 0.1);
+  box-shadow: 0 0 0 3px rgba(47, 174, 67, 0.12);
 }
 
 .admin-global-search input {
@@ -8382,7 +8382,7 @@
   height: 7px;
   display: inline-block;
   content: "";
-  background: #e58b45;
+  background: #2fae43;
   border-radius: 50%;
 }
 
@@ -8723,7 +8723,7 @@
 .dashboard-occupancy-track span {
   height: 100%;
   display: block;
-  background: #e58b45;
+  background: #2fae43;
   border-radius: inherit;
 }
 
@@ -11339,14 +11339,14 @@
 
 /* Customer mobile experience */
 .customer-shell {
-  --color-border: #eae4dc;
-  --color-accent-light: #fff0e2;
-  --customer-cream: #fff8f1;
-  --customer-success-bg: #eaf8f0;
+  --color-border: #dcebe0;
+  --color-accent-light: #eaf8ee;
+  --customer-cream: #eaf8ee;
+  --customer-success-bg: #eaf8ee;
   --customer-warning-bg: #fff5e5;
   --customer-error-bg: #fff0ef;
   --customer-info-bg: #edf5ff;
-  background: #faf9f6;
+  background: #eaf8ee;
 }
 
 .restaurant-logo {
@@ -11423,7 +11423,7 @@
 .customer-shell .receipt-summary .receipt-grand-total {
   padding: 14px 16px;
   color: var(--color-text);
-  background: #fff0e2;
+  background: #eaf8ee;
   border: 0;
   border-radius: 12px;
 }
@@ -12862,5 +12862,377 @@
     width: 42px;
     height: 42px;
   }
+}
+
+/* Shared green brand treatment across customer, staff, and admin screens. */
+.button-primary:hover:not(:disabled) {
+  box-shadow: 0 6px 15px rgba(7, 91, 44, 0.22);
+}
+
+.button-secondary:hover:not(:disabled) {
+  color: var(--color-brand-green);
+  background: var(--color-accent-light);
+  border-color: #b8e2c1;
+}
+
+.customer-header {
+  border-color: #dcebe0;
+  box-shadow: 0 8px 26px rgba(6, 78, 43, 0.07);
+}
+
+.customer-header-center a.active {
+  min-height: 36px;
+  height: auto;
+  padding: 0 14px;
+  color: #fff;
+  background: var(--color-accent);
+  border-radius: 999px;
+}
+
+.customer-header-center a.active::after {
+  display: none;
+}
+
+.customer-header-center a.active:hover {
+  color: #fff;
+  background: var(--color-accent-hover);
+}
+
+.admin-shell {
+  background: var(--color-bg);
+}
+
+.admin-sidebar {
+  border-right-color: var(--color-border);
+  box-shadow: 3px 0 16px rgba(6, 78, 43, 0.035);
+}
+
+.admin-nav-link.active {
+  color: #fff;
+  background: var(--color-accent);
+  border-color: var(--color-accent);
+}
+
+.admin-nav-link.active svg {
+  color: #fff;
+}
+
+.admin-nav-link.active b {
+  color: var(--color-brand-green);
+  border-color: rgba(255, 255, 255, 0.55);
+}
+
+.settings-nav a.active {
+  color: #fff;
+  background: var(--color-accent);
+  border-color: var(--color-accent);
+}
+
+.settings-nav a.active:hover {
+  color: #fff;
+  background: var(--color-accent-hover);
+  border-color: var(--color-accent-hover);
+}
+
+.admin-page .page-heading .eyebrow,
+.sales-history-page .eyebrow,
+.admin-card .card-heading .eyebrow,
+.eyebrow {
+  color: var(--color-brand-green);
+}
+
+.admin-page .page-heading .eyebrow::before,
+.sales-history-page .eyebrow::before,
+.admin-card .card-heading .eyebrow::before,
+.dashboard-occupancy-track span,
+.bestseller-track i {
+  background: var(--color-accent);
+}
+
+.text-link,
+.staff-link:hover,
+.customer-header-center a:hover,
+.customer-profile-link:hover strong,
+.customer-bottom-nav > button:hover,
+.history-filter-icon,
+.history-view-button,
+.customer-contact-cell svg,
+.dashboard-order-id,
+.dashboard-footer-note a,
+.dashboard-recent-orders .text-link,
+.admin-shell .text-link,
+.report-period-control,
+.table-card-number svg,
+.table-qr-button svg,
+.summary-strip-icon,
+.customer-profile-link:hover strong,
+.returning-welcome-actions button > svg:first-child,
+.customer-returning-actions a svg {
+  color: var(--color-brand-green);
+}
+
+.text-link:hover,
+.dashboard-recent-orders .text-link:hover,
+.admin-shell .text-link:hover,
+.customer-profile-link:hover strong {
+  color: var(--color-accent-hover);
+}
+
+.admin-access-link,
+.cart-button b,
+.mobile-menu-button,
+.customer-mobile-menu .customer-mobile-admin-link {
+  color: var(--color-brand-green);
+  background: var(--color-accent-light);
+  border-color: #d2ead8;
+}
+
+.admin-access-link:hover,
+.mobile-menu-button:hover,
+.customer-mobile-menu > a:hover,
+.customer-mobile-menu > button:hover,
+.customer-mobile-menu .customer-mobile-admin-link:hover,
+.returning-welcome-actions button:hover,
+.customer-returning-actions a:hover {
+  background: #dff3e3;
+  border-color: #b8e2c1;
+}
+
+.customer-header-actions > .table-chip {
+  background: #f2faf4;
+  border-color: #dcebe0;
+}
+
+.hero-kicker > span,
+.hero-caption svg,
+.login-aside h1 em,
+.login-metric-icon {
+  color: #8de39a;
+}
+
+.hero-kicker > span {
+  background: var(--color-accent);
+}
+
+.category-pill svg,
+.category-pill:hover,
+.category-tab:hover,
+.quantity-control button:hover,
+.empty-icon,
+.note-icon,
+.dish-meta svg,
+.option-choice.selected,
+.table-identification-icon,
+.welcome-contact a,
+.order-card-items > div > span b,
+.served-orders-strip > a,
+.image-upload-control:hover,
+.bestseller-number,
+.mobile-cart-bar b,
+.profile-table-card > span,
+.customer-bottom-nav > button:hover,
+.returning-welcome-actions button > svg:first-child,
+.customer-mobile-menu > a svg,
+.customer-mobile-menu > button svg {
+  color: var(--color-brand-green);
+}
+
+.category-pill:hover,
+.category-tab.active,
+.option-choice.selected,
+.customer-note,
+.customer-account-tabs,
+.receipt-thanks,
+.customer-returning-dashboard {
+  background: #eaf8ee;
+  border-color: #d2ead8;
+}
+
+.food-card:hover {
+  border-color: #b8e2c1;
+}
+
+.food-ribbon {
+  color: var(--color-brand-green);
+}
+
+.add-food-button {
+  color: var(--color-brand-green);
+  background: var(--color-accent-light);
+  border-color: #d2ead8;
+}
+
+.admin-user-avatar,
+.customer-profile-avatar {
+  color: var(--color-brand-green);
+  background: var(--color-accent-light);
+  border: 1px solid #d2ead8;
+}
+
+.customer-activity-marker {
+  background: var(--color-accent);
+  border-color: var(--color-accent-light);
+  box-shadow: 0 0 0 1px #b8e2c1;
+}
+
+.customer-shell .customer-main .category-tab.active,
+.customer-shell .customer-main .option-choice.selected {
+  color: var(--color-brand-green);
+  border-color: #b8e2c1;
+}
+
+.customer-account-tabs button.active {
+  color: var(--color-brand-green);
+}
+
+.admin-shell .admin-content .stat-card {
+  min-height: 132px;
+  padding: 16px 18px;
+}
+
+.admin-shell .admin-content .admin-card {
+  padding: 20px;
+}
+
+.admin-card,
+.stat-card,
+.food-card {
+  border-color: var(--color-border);
+  border-radius: 14px;
+  box-shadow: var(--shadow-card);
+}
+
+.food-card-photo {
+  height: clamp(175px, 15vw, 205px);
+}
+
+.tone-orange {
+  color: var(--color-brand-green);
+  background: var(--color-accent-light);
+}
+
+.tone-green {
+  color: #075b2c;
+  background: #eaf8ee;
+}
+
+.receipt-thanks {
+  background: linear-gradient(110deg, #eaf8ee 0%, #f5fbf6 55%, #fff 100%);
+}
+
+.login-form input:focus,
+.admin-global-search:focus-within {
+  border-color: var(--color-accent);
+  box-shadow: 0 0 0 3px rgba(47, 174, 67, 0.12);
+}
+
+.empty-icon,
+.summary-strip-icon {
+  background: var(--color-accent-light);
+}
+
+.settings-nav a:hover {
+  color: var(--color-brand-green);
+  background: var(--color-accent-light);
+}
+
+.customer-returning-actions a {
+  color: var(--color-brand-green);
+  border-color: #d2ead8;
+}
+
+.customer-returning-actions a:hover {
+  background: #dff3e3;
+}
+
+.mobile-menu-button {
+  color: var(--color-brand-green);
+}
+
+.customer-bottom-nav > a.active {
+  color: #fff;
+  background: var(--color-accent);
+}
+
+.customer-bottom-nav > a.active svg {
+  color: #fff;
+}
+
+.receipt-thanks span,
+.welcome-back-button,
+.dashboard-popular-item > b,
+.admin-search-results button:hover,
+.admin-topbar-right .icon-button:hover {
+  color: var(--color-brand-green);
+}
+
+.guest-initial,
+.order-chat-unread,
+.message-unread-badge {
+  color: var(--color-brand-green);
+  background: var(--color-accent-light);
+}
+
+.admin-notification-button > span {
+  background: var(--color-accent);
+}
+
+.welcome-back-button:hover {
+  color: var(--color-accent-hover);
+  background: var(--color-accent-light);
+}
+
+@media (max-width: 700px) {
+  .food-card-photo {
+    height: clamp(125px, 35vw, 155px);
+  }
+
+  .admin-shell .admin-content .admin-card {
+    padding: 17px;
+  }
+}
+
+@media (max-width: 420px) {
+  .admin-shell .admin-content .stat-card {
+    padding: 14px;
+  }
+}
+
+.customer-shell {
+  background: var(--color-bg);
+}
+
+.customer-shell .receipt {
+  border-color: var(--color-border);
+}
+
+.customer-shell .receipt-summary .receipt-grand-total {
+  background: var(--color-accent-light);
+}
+
+.customer-profile-overview {
+  border-color: var(--color-border);
+}
+
+.customer-mobile-menu {
+  border-color: var(--color-border);
+}
+
+.history-comparison-banner {
+  background: #f2faf4;
+  border-color: var(--color-border);
+}
+
+.bestseller-number {
+  background: var(--color-accent-light);
+}
+
+.order-chat-messages,
+.admin-data-table th {
+  background: #f4faf5;
+}
+
+.admin-data-table th {
+  border-bottom-color: var(--color-border);
 }
 
