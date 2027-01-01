@@ -7,6 +7,7 @@ import {
   Check,
   CheckCircle2,
   ChefHat,
+  ClipboardList,
   Clock3,
   Flame,
   Leaf,
